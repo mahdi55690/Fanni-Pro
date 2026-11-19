@@ -1,0 +1,155 @@
+// App Context & State Provider for Fanni Pro
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { db, DEFAULT_SERVICE_TYPES } from '../db';
+import type { Shop, User, CommissionRule, ServiceType } from '../types';
+import { useLiveQuery } from 'dexie-react-hooks';
+
+interface AppContextType {
+  shop: Shop | null;
+  currentUser: User | null;
+  defaultRule: CommissionRule | null;
+  serviceTypes: ServiceType[];
+  isLoading: boolean;
+  isOnboarded: boolean;
+  completeOnboarding: (
+    shopData: Partial<Shop>,
+    userData: { name: string; phone?: string },
+    ruleData: Partial<CommissionRule>,
+    loadDemo: boolean
+  ) => Promise<void>;
+  updateShop: (updates: Partial<Shop>) => Promise<void>;
+  refreshState: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Live queries for reactive state
+  const shops = useLiveQuery(() => db.shops.toArray());
+  const users = useLiveQuery(() => db.users.toArray());
+  const rules = useLiveQuery(() => db.commissionRules.toArray());
+  const serviceTypes = useLiveQuery(() => db.serviceTypes.orderBy('sort_order').toArray()) || [];
+
+  const shop = shops && shops.length > 0 ? shops[0] : null;
+  const currentUser = users && users.length > 0 ? users[0] : null;
+  const defaultRule = rules && rules.length > 0 ? rules.find(r => r.is_default) || rules[0] : null;
+
+  const isOnboarded = Boolean(shop && currentUser && defaultRule);
+
+  useEffect(() => {
+    if (shops !== undefined && users !== undefined && rules !== undefined) {
+      setIsLoading(false);
+    }
+  }, [shops, users, rules]);
+
+  const completeOnboarding = async (
+    shopData: Partial<Shop>,
+    userData: { name: string; phone?: string },
+    ruleData: Partial<CommissionRule>,
+    loadDemo: boolean
+  ) => {
+    const shopId = `shop-${Date.now()}`;
+    const userId = `user-${Date.now()}`;
+    const ruleId = `rule-${Date.now()}`;
+
+    const newShop: Shop = {
+      id: shopId,
+      name: shopData.name || 'محل صيانة الجوالات',
+      currency: 'SAR',
+      owner_whatsapp: shopData.owner_whatsapp || '',
+      timezone: 'Asia/Riyadh',
+      vat_enabled: shopData.vat_enabled || false,
+      vat_percentage: 15,
+      hijri_enabled: shopData.hijri_enabled || false,
+      numeral_system: shopData.numeral_system || 'western',
+      daily_template: shopData.daily_template,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const newUser: User = {
+      id: userId,
+      shop_id: shopId,
+      name: userData.name || 'فني الصيانة',
+      phone: userData.phone,
+      role: 'technician',
+      active: true,
+      created_at: new Date().toISOString(),
+    };
+
+    const newRule: CommissionRule = {
+      id: ruleId,
+      shop_id: shopId,
+      name: ruleData.name || 'النسبة الافتراضية',
+      base: ruleData.base || 'net_profit',
+      calc_mode: ruleData.calc_mode || 'on_collected',
+      rule_type: 'percentage',
+      percent: ruleData.percent !== undefined ? ruleData.percent : 50,
+      is_default: true,
+      created_at: new Date().toISOString(),
+    };
+
+    // Pre-seed service types for this shop
+    const shopServices: ServiceType[] = DEFAULT_SERVICE_TYPES.map((s, idx) => ({
+      ...s,
+      id: `srv-${shopId}-${idx + 1}`,
+      shop_id: shopId,
+      commission_rule_id: ruleId,
+      created_at: new Date().toISOString(),
+    }));
+
+    await db.transaction('rw', [db.shops, db.users, db.commissionRules, db.serviceTypes], async () => {
+      await db.shops.put(newShop);
+      await db.users.put(newUser);
+      await db.commissionRules.put(newRule);
+      await db.serviceTypes.bulkPut(shopServices);
+    });
+
+    if (loadDemo) {
+      const { loadDemoData } = await import('../db/demoData');
+      const { snapshotRule } = await import('../utils/commission');
+      await loadDemoData(shopId, userId, snapshotRule(newRule));
+    }
+  };
+
+  const updateShop = async (updates: Partial<Shop>) => {
+    if (!shop) return;
+    const updated = {
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+    await db.shops.update(shop.id, updated);
+  };
+
+  const refreshState = async () => {
+    // dexie useLiveQuery automatically updates reactive state
+  };
+
+  return (
+    <AppContext.Provider
+      value={{
+        shop,
+        currentUser,
+        defaultRule,
+        serviceTypes,
+        isLoading,
+        isOnboarded,
+        completeOnboarding,
+        updateShop,
+        refreshState,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};
