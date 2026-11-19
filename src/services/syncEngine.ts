@@ -1,0 +1,342 @@
+// Bi-Directional Offline-First Sync Engine for Fanni Pro
+// Synchronizes Dexie IndexedDB with Supabase PostgreSQL via an idempotent queue
+
+import { db } from '../db';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import type { SyncQueueItem } from '../types';
+
+export type SyncStatusType = 'synced' | 'syncing' | 'offline' | 'error' | 'unconfigured';
+
+export interface SyncEngineState {
+  status: SyncStatusType;
+  pendingCount: number;
+  lastSyncAt: string | null;
+  error: string | null;
+  isOnline: boolean;
+}
+
+type SyncListener = (state: SyncEngineState) => void;
+
+class SyncEngine {
+  private isProcessing = false;
+  private listeners: Set<SyncListener> = new Set();
+  private lastSyncAt: string | null = null;
+  private error: string | null = null;
+  private realtimeChannel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null = null;
+
+  constructor() {
+    this.lastSyncAt = typeof window !== 'undefined' ? localStorage.getItem('fanni_last_sync_at') : null;
+    this.setupNetworkListeners();
+  }
+
+  private setupNetworkListeners() {
+    if (typeof window === 'undefined') return;
+
+    window.addEventListener('online', () => {
+      this.notifyListeners();
+      this.processQueue();
+    });
+
+    window.addEventListener('offline', () => {
+      this.notifyListeners();
+    });
+  }
+
+  public subscribe(listener: SyncListener): () => void {
+    this.listeners.add(listener);
+    listener(this.getState());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notifyListeners() {
+    const state = this.getState();
+    this.listeners.forEach((listener) => {
+      try {
+        listener(state);
+      } catch (err) {
+        console.error('Error in sync listener:', err);
+      }
+    });
+  }
+
+  public getState(): SyncEngineState {
+    const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+    const isConfigured = isSupabaseConfigured();
+
+    let status: SyncStatusType = 'synced';
+    if (!isConfigured) {
+      status = 'unconfigured';
+    } else if (!isOnline) {
+      status = 'offline';
+    } else if (this.isProcessing) {
+      status = 'syncing';
+    } else if (this.error) {
+      status = 'error';
+    }
+
+    return {
+      status,
+      pendingCount: 0, // updated asynchronously
+      lastSyncAt: this.lastSyncAt,
+      error: this.error,
+      isOnline,
+    };
+  }
+
+  /**
+   * Enqueue a local database change to be pushed to Supabase
+   */
+  public async enqueueChange(
+    table: string,
+    action: 'insert' | 'update' | 'delete',
+    payload: Record<string, unknown>
+  ): Promise<void> {
+    const queueItem: SyncQueueItem = {
+      id: `sync-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      table,
+      action,
+      payload,
+      clientTimestamp: Date.now(),
+      status: 'pending',
+      attempts: 0,
+    };
+
+    await db.syncQueue.put(queueItem);
+    this.notifyListeners();
+
+    // Trigger process in background if online
+    if (typeof navigator !== 'undefined' && navigator.onLine && isSupabaseConfigured()) {
+      this.processQueue().catch((err) => {
+        console.warn('Background sync failed:', err);
+      });
+    }
+  }
+
+  /**
+   * Process all pending items in the sync queue
+   */
+  public async processQueue(): Promise<{ syncedCount: number; errors: number }> {
+    if (this.isProcessing) {
+      return { syncedCount: 0, errors: 0 };
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.notifyListeners();
+      return { syncedCount: 0, errors: 0 };
+    }
+
+    if (!isSupabaseConfigured()) {
+      this.notifyListeners();
+      return { syncedCount: 0, errors: 0 };
+    }
+
+    const client = getSupabaseClient();
+    if (!client) {
+      return { syncedCount: 0, errors: 0 };
+    }
+
+    this.isProcessing = true;
+    this.error = null;
+    this.notifyListeners();
+
+    let syncedCount = 0;
+    let errors = 0;
+
+    try {
+      const pendingItems = await db.syncQueue
+        .where('status')
+        .equals('pending')
+        .sortBy('clientTimestamp');
+
+      for (const item of pendingItems) {
+        try {
+          const { table, action, payload } = item;
+
+          if (action === 'insert' || action === 'update') {
+            const { error: upsertError } = await client
+              .from(table)
+              .upsert(payload, { onConflict: 'id' });
+
+            if (upsertError) {
+              throw upsertError;
+            }
+          } else if (action === 'delete') {
+            const idToDelete = (payload.id as string) || item.id;
+            const { error: deleteError } = await client
+              .from(table)
+              .delete()
+              .eq('id', idToDelete);
+
+            if (deleteError) {
+              throw deleteError;
+            }
+          }
+
+          // Successfully synchronized: remove from queue
+          await db.syncQueue.delete(item.id);
+          syncedCount++;
+        } catch (itemErr) {
+          errors++;
+          console.error(`Sync error on item ${item.id} (${item.table}):`, itemErr);
+          await db.syncQueue.update(item.id, {
+            status: 'failed',
+            attempts: item.attempts + 1,
+            error: (itemErr as Error).message || String(itemErr),
+          });
+        }
+      }
+
+      const now = new Date().toISOString();
+      this.lastSyncAt = now;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('fanni_last_sync_at', now);
+      }
+    } catch (err) {
+      this.error = (err as Error).message || 'فشلت عملية المزامنة';
+    } finally {
+      this.isProcessing = false;
+      this.notifyListeners();
+    }
+
+    return { syncedCount, errors };
+  }
+
+  /**
+   * Pull latest changes from Supabase down into local Dexie database
+   */
+  public async pullRemoteChanges(shopId: string): Promise<{ pulledCount: number }> {
+    if (!isSupabaseConfigured() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { pulledCount: 0 };
+    }
+
+    const client = getSupabaseClient();
+    if (!client || !shopId) {
+      return { pulledCount: 0 };
+    }
+
+    let pulledCount = 0;
+
+    try {
+      // Pull recent jobs
+      const { data: remoteJobs, error: jobsError } = await client
+        .from('jobs')
+        .select('*')
+        .eq('shop_id', shopId)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      if (!jobsError && remoteJobs && remoteJobs.length > 0) {
+        await db.jobs.bulkPut(remoteJobs);
+        pulledCount += remoteJobs.length;
+      }
+
+      // Pull expenses
+      const { data: remoteExpenses, error: expError } = await client
+        .from('expenses')
+        .select('*')
+        .eq('shop_id', shopId)
+        .limit(100);
+
+      if (!expError && remoteExpenses && remoteExpenses.length > 0) {
+        await db.expenses.bulkPut(remoteExpenses);
+        pulledCount += remoteExpenses.length;
+      }
+
+      // Pull advances
+      const { data: remoteAdvances, error: advError } = await client
+        .from('advances')
+        .select('*')
+        .eq('shop_id', shopId)
+        .limit(100);
+
+      if (!advError && remoteAdvances && remoteAdvances.length > 0) {
+        await db.advances.bulkPut(remoteAdvances);
+        pulledCount += remoteAdvances.length;
+      }
+
+      // Pull daily closes
+      const { data: remoteCloses, error: closeError } = await client
+        .from('daily_closes')
+        .select('*')
+        .eq('shop_id', shopId)
+        .limit(50);
+
+      if (!closeError && remoteCloses && remoteCloses.length > 0) {
+        await db.dailyCloses.bulkPut(remoteCloses);
+        pulledCount += remoteCloses.length;
+      }
+
+      const now = new Date().toISOString();
+      this.lastSyncAt = now;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('fanni_last_sync_at', now);
+      }
+      this.notifyListeners();
+    } catch (err) {
+      console.error('Error pulling remote changes:', err);
+    }
+
+    return { pulledCount };
+  }
+
+  /**
+   * Subscribe to Supabase Realtime channel for live updates from other devices
+   */
+  public subscribeToRealtime(shopId: string): void {
+    if (this.realtimeChannel || !isSupabaseConfigured()) return;
+
+    const client = getSupabaseClient();
+    if (!client || !shopId) return;
+
+    this.realtimeChannel = client
+      .channel(`shop-${shopId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'jobs', filter: `shop_id=eq.${shopId}` },
+        async (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            await db.jobs.put(payload.new as any);
+          } else if (payload.eventType === 'DELETE') {
+            await db.jobs.delete((payload.old as any).id);
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  public unsubscribeFromRealtime(): void {
+    if (this.realtimeChannel) {
+      const client = getSupabaseClient();
+      if (client) {
+        client.removeChannel(this.realtimeChannel);
+      }
+      this.realtimeChannel = null;
+    }
+  }
+
+  /**
+   * Get the current count of pending items in the offline queue
+   */
+  public async getPendingQueueCount(): Promise<number> {
+    try {
+      return await db.syncQueue.where('status').equals('pending').count();
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Reset or retry all failed items in the queue
+   */
+  public async retryFailedItems(): Promise<void> {
+    const failedItems = await db.syncQueue.where('status').equals('failed').toArray();
+    for (const item of failedItems) {
+      await db.syncQueue.update(item.id, { status: 'pending', error: undefined });
+    }
+    await this.processQueue();
+  }
+}
+
+export const syncEngine = new SyncEngine();

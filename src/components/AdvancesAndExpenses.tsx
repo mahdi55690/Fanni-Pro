@@ -5,6 +5,7 @@ import { db } from '../db';
 import { formatCurrency, sarToHalalas } from '../utils/currency';
 import { getTodayDateString } from '../utils/date';
 import type { Advance, Expense, ExpenseCategory, ExpensePaidBy } from '../types';
+import { syncEngine } from '../services/syncEngine';
 import {
   MinusCircle,
   Plus,
@@ -56,6 +57,7 @@ export const AdvancesAndExpenses: React.FC = () => {
     };
 
     await db.advances.put(newAdvance);
+    await syncEngine.enqueueChange('advances', 'insert', newAdvance as unknown as Record<string, unknown>);
     setAdvanceAmount('');
     setAdvanceNote('');
   };
@@ -79,6 +81,7 @@ export const AdvancesAndExpenses: React.FC = () => {
     };
 
     await db.expenses.put(newExpense);
+    await syncEngine.enqueueChange('expenses', 'insert', newExpense as unknown as Record<string, unknown>);
     setExpenseAmount('');
     setExpenseNote('');
   };
@@ -86,12 +89,14 @@ export const AdvancesAndExpenses: React.FC = () => {
   const handleDeleteAdvance = async (id: string) => {
     if (window.confirm('هل أنت متأكد من حذف هذه السلفة؟')) {
       await db.advances.delete(id);
+      await syncEngine.enqueueChange('advances', 'delete', { id, shop_id: shop?.id });
     }
   };
 
   const handleDeleteExpense = async (id: string) => {
     if (window.confirm('هل أنت متأكد من حذف هذا المصروف؟')) {
       await db.expenses.delete(id);
+      await syncEngine.enqueueChange('expenses', 'delete', { id, shop_id: shop?.id });
     }
   };
 

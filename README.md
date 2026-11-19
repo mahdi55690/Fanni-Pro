@@ -73,12 +73,37 @@ npm run build
 
 ### النشر على Cloudflare Pages:
 1. في لوحة تحكم Cloudflare، اختر **Workers & Pages** > **Create application** > **Pages**.
-2. اربط مستودع GitHub.
+2. اربط مستودع GitHub الخاص بالمشروع.
 3. اضبط إعدادات البناء:
    - **Framework preset**: Vite
    - **Build command**: `npm run build`
    - **Build output directory**: `dist`
-4. اضغط **Save and Deploy**.
+4. المشروع مهيأ مسبقاً بملفات التوجيه والأمان:
+   - `public/_redirects`: لمنع أخطاء 404 عند تحديث الصفحات في الـ SPA.
+   - `public/_headers`: تفعيل كاش الأصول وتحديث الـ PWA فورياً وأمان `X-Frame-Options`.
+   - `wrangler.toml`: ضبط إعدادات النشر على شبكة Cloudflare العالمية.
+5. اضغط **Save and Deploy**.
+
+---
+
+## ☁️ إعداد المزامنة السحابية الحية (Supabase Cloud Sync)
+
+1. أنشئ مشروعاً مجانياً على [Supabase](https://supabase.com).
+2. في قسم **SQL Editor**، انسخ والصق محتوى الملف:
+   `supabase/migrations/20261119000000_fanni_pro_schema.sql`
+   واضغط **Run** لإنشاء جميع الجداول وسياسات الأمان (RLS).
+3. احصل على بيانات الاتصال من **Project Settings** > **API**:
+   - `Project URL`
+   - `anon public key`
+4. يمكنك إدخال البيانات مباشرة داخل التطبيق من صفحة **الإعدادات والبيانات** > **المزامنة والنسخ السحابي الحي** واختبار الاتصال بنقرة واحدة، أو وضعها في ملف `.env`:
+   ```env
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   ```
+5. بمجرد الربط، يعمل التطبيق بنظام **(Offline-First)**:
+   - الحفظ الفوري يتم في الهاتف/الكمبيوتر محلياً (`IndexedDB`).
+   - في الخلفية، يقوم محرك المزامنة (`syncEngine`) برفع العمليات إلى Supabase فور توفر الإنترنت.
+   - يمكن لصاحب المحل متابعة الإحصائيات لحظياً عبر الإنترنت.
 
 ---
 

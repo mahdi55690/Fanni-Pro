@@ -1,6 +1,7 @@
 // App Context & State Provider for Fanni Pro
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { db, DEFAULT_SERVICE_TYPES } from '../db';
+import { syncEngine } from '../services/syncEngine';
 import type { Shop, User, CommissionRule, ServiceType } from '../types';
 import { useLiveQuery } from 'dexie-react-hooks';
 
@@ -43,6 +44,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoading(false);
     }
   }, [shops, users, rules]);
+
+  useEffect(() => {
+    if (shop?.id) {
+      syncEngine.subscribeToRealtime(shop.id);
+      syncEngine.processQueue().catch(() => {});
+    }
+    return () => {
+      syncEngine.unsubscribeFromRealtime();
+    };
+  }, [shop?.id]);
 
   const completeOnboarding = async (
     shopData: Partial<Shop>,

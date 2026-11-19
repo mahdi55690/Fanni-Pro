@@ -16,7 +16,22 @@ import {
   Trash2,
   CheckCircle2,
   Copy,
+  Cloud,
+  CloudOff,
+  Server,
+  Zap,
+  AlertCircle,
 } from 'lucide-react';
+import {
+  getSupabaseCredentials,
+  saveSupabaseCredentials,
+  testSupabaseConnection,
+  isSupabaseConfigured,
+  clearSupabaseCredentials,
+  type ConnectionTestResult,
+} from '../lib/supabase';
+import { syncEngine } from '../services/syncEngine';
+import { useSyncStatus } from '../hooks/useSyncStatus';
 
 export const SettingsView: React.FC = () => {
   const { shop, currentUser, defaultRule, updateShop } = useApp();
@@ -36,6 +51,73 @@ export const SettingsView: React.FC = () => {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Cloud Sync state
+  const { status: syncStatus, pendingCount, failedCount, lastSyncAt, isOnline } = useSyncStatus();
+  const initialCreds = getSupabaseCredentials();
+  const [supabaseUrl, setSupabaseUrl] = useState(initialCreds.url);
+  const [supabaseAnonKey, setSupabaseAnonKey] = useState(initialCreds.anonKey);
+  const [cloudTestResult, setCloudTestResult] = useState<ConnectionTestResult | null>(null);
+  const [isTestingCloud, setIsTestingCloud] = useState(false);
+  const [isSyncingNow, setIsSyncingNow] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+
+  const handleTestConnection = async () => {
+    saveSupabaseCredentials(supabaseUrl, supabaseAnonKey);
+    setIsTestingCloud(true);
+    setCloudTestResult(null);
+    try {
+      const res = await testSupabaseConnection();
+      setCloudTestResult(res);
+    } finally {
+      setIsTestingCloud(false);
+    }
+  };
+
+  const handleSaveCloudSettings = () => {
+    saveSupabaseCredentials(supabaseUrl, supabaseAnonKey);
+    setSyncFeedback('تم حفظ إعدادات السحابة بنجاح!');
+    setTimeout(() => setSyncFeedback(null), 3000);
+  };
+
+  const handleManualSync = async () => {
+    setIsSyncingNow(true);
+    setSyncFeedback(null);
+    try {
+      const res = await syncEngine.processQueue();
+      setSyncFeedback(`تمت المزامنة بنجاح! تم رفع ${res.syncedCount} عملية.`);
+    } catch (err) {
+      setSyncFeedback(`خطأ في المزامنة: ${(err as Error).message}`);
+    } finally {
+      setIsSyncingNow(false);
+      setTimeout(() => setSyncFeedback(null), 4000);
+    }
+  };
+
+  const handlePullRemote = async () => {
+    if (!shop) return;
+    setIsSyncingNow(true);
+    try {
+      const res = await syncEngine.pullRemoteChanges(shop.id);
+      setSyncFeedback(`تم سحب ${res.pulledCount} سجل من السحابة بنجاح.`);
+    } catch (err) {
+      setSyncFeedback(`خطأ في السحب: ${(err as Error).message}`);
+    } finally {
+      setIsSyncingNow(false);
+      setTimeout(() => setSyncFeedback(null), 4000);
+    }
+  };
+
+  const handleDisconnectCloud = () => {
+    if (window.confirm('هل تريد فصل الاتصال بالسحابة والعودة للتخزين المحلي فقط؟')) {
+      clearSupabaseCredentials();
+      setSupabaseUrl('');
+      setSupabaseAnonKey('');
+      setCloudTestResult(null);
+      setSyncFeedback('تم فصل الاتصال بالسحابة.');
+      setTimeout(() => setSyncFeedback(null), 3000);
+    }
+  };
 
   const handleSaveSettings = async () => {
     if (!shop || !defaultRule) return;
@@ -412,6 +494,205 @@ export const SettingsView: React.FC = () => {
               استعادة JSON
               <input type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
             </label>
+          </div>
+        </div>
+
+        {/* 7. Cloud Sync & Supabase Integration (Full Width) */}
+        <div className="md:col-span-2 bg-gradient-to-br from-slate-800/80 via-slate-800/60 to-slate-850 border border-slate-700 rounded-2xl p-5 md:p-6 space-y-4 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-700/60">
+            <div>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <Cloud className="w-4 h-4 text-emerald-400" />
+                المزامنة والنسخ السحابي الحي (Supabase & Cloudflare)
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                ربط التطبيق بقاعدة بيانات PostgreSQL السحابية للمزامنة الفورية ووصول المالك لحظياً
+              </p>
+            </div>
+
+            {/* Current Sync Status Badge */}
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              {syncStatus === 'synced' && (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-400 font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  متصل ومتزامن مع السحابة
+                </span>
+              )}
+              {syncStatus === 'syncing' && (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-xs text-blue-400 font-bold">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  جاري المزامنة...
+                </span>
+              )}
+              {syncStatus === 'offline' && (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-xs text-amber-400 font-bold">
+                  <CloudOff className="w-3.5 h-3.5" />
+                  وضع الأوفلاين ({pendingCount} عملية بانتظار الاتصال)
+                </span>
+              )}
+              {syncStatus === 'unconfigured' && (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-750 border border-slate-700 text-xs text-slate-400 font-medium">
+                  <Server className="w-3.5 h-3.5 text-slate-500" />
+                  تخزين محلي فقط (غير مربوط)
+                </span>
+              )}
+              {syncStatus === 'error' && (
+                <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400 font-bold">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  تعثر الاتصال بالسحابة
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Feedback Toast Banner */}
+          {syncFeedback && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{syncFeedback}</span>
+            </div>
+          )}
+
+          {/* Supabase URL and Anon Key inputs */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-slate-300 font-bold mb-1.5">
+                عنوان مشروع Supabase (Project URL)
+              </label>
+              <input
+                type="text"
+                value={supabaseUrl}
+                onChange={(e) => setSupabaseUrl(e.target.value)}
+                placeholder="https://xyzcompany.supabase.co"
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                متاح في إعدادات مشروع Supabase ➔ Project Settings ➔ API
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 font-bold mb-1.5">
+                مفتاح الوصول العام (Anon Key)
+              </label>
+              <input
+                type="password"
+                value={supabaseAnonKey}
+                onChange={(e) => setSupabaseAnonKey(e.target.value)}
+                placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                المفتاح العام (anon public) آمن للاستخدام داخل تطبيق المتصفح
+              </span>
+            </div>
+          </div>
+
+          {/* Test connection alert result */}
+          {cloudTestResult && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+                cloudTestResult.success
+                  ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                  : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {cloudTestResult.success ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span>{cloudTestResult.message}</span>
+              </div>
+              {cloudTestResult.latencyMs !== undefined && (
+                <span className="font-mono text-[11px] opacity-80 px-2 py-0.5 rounded bg-black/30">
+                  {cloudTestResult.latencyMs} ms
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Queue & Diagnostics info */}
+          <div className="bg-slate-900/60 rounded-xl p-3 border border-slate-750 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-4">
+              <div>
+                <span className="text-slate-400 text-[11px] block">طابور الانتظار (Queue):</span>
+                <span className="text-white font-bold font-mono">
+                  {pendingCount} عملية معلقة {failedCount > 0 && `(${failedCount} متعثرة)`}
+                </span>
+              </div>
+              <div className="w-px h-6 bg-slate-750" />
+              <div>
+                <span className="text-slate-400 text-[11px] block">آخر مزامنة ناجحة:</span>
+                <span className="text-slate-300 font-mono text-[11px]">
+                  {lastSyncAt ? new Date(lastSyncAt).toLocaleTimeString('ar-SA') : 'لم تتم بعد'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                disabled={isTestingCloud}
+                onClick={handleTestConnection}
+                className="py-1.5 px-3 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-750 text-xs text-slate-200 font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                <Zap className={`w-3.5 h-3.5 text-amber-400 ${isTestingCloud ? 'animate-pulse' : ''}`} />
+                {isTestingCloud ? 'جاري الفحص...' : 'اختبار الاتصال'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveCloudSettings}
+                className="py-1.5 px-3 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-750 text-xs text-emerald-400 font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                حفظ البيانات
+              </button>
+
+              {isSupabaseConfigured() && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isSyncingNow || !isOnline}
+                    onClick={handleManualSync}
+                    className="py-1.5 px-3 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-black flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                    مزامنة الآن (Push)
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSyncingNow || !isOnline}
+                    onClick={handlePullRemote}
+                    className="py-1.5 px-3 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-750 text-xs text-blue-400 font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    سحب من السحابة (Pull)
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDisconnectCloud}
+                    className="py-1.5 px-2.5 rounded-lg bg-slate-900 border border-rose-500/30 hover:bg-rose-950/30 text-rose-400 text-xs transition-colors"
+                    title="فصل الاتصال بالسحابة"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Cloudflare Pages Deployment Note */}
+          <div className="pt-2 border-t border-slate-700/60 flex items-center justify-between text-[11px] text-slate-400">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+              جاهز للنشر المباشر على <strong>Cloudflare Pages</strong> (تم إعداد ملفات التوجيه <code>_redirects</code> والأمان <code>_headers</code>).
+            </span>
+            <span className="font-mono text-[10px] text-slate-500">RLS Protected</span>
           </div>
         </div>
       </div>

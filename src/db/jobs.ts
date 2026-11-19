@@ -4,6 +4,7 @@
 import { db } from './index';
 import type { Job, CommissionRuleSnapshot, PaymentMethod, DailyClose, AuditLog } from '../types';
 import { calculateCommission } from '../utils/commission';
+import { syncEngine } from '../services/syncEngine';
 
 export interface CreateJobInput {
   shopId: string;
@@ -117,6 +118,9 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     await db.auditLogs.put(auditEntry);
   });
 
+  // Enqueue for cloud sync
+  await syncEngine.enqueueChange('jobs', 'insert', newJob as unknown as Record<string, unknown>);
+
   return newJob;
 }
 
@@ -140,6 +144,9 @@ export async function deleteJob(jobId: string, userId: string): Promise<Job | nu
     await db.jobs.delete(jobId);
     await db.auditLogs.put(auditEntry);
   });
+
+  // Enqueue for cloud sync
+  await syncEngine.enqueueChange('jobs', 'delete', { id: jobId, shop_id: existing.shop_id });
 
   return existing;
 }
@@ -189,6 +196,9 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
     await db.jobs.put(updatedJob);
     await db.auditLogs.put(auditEntry);
   });
+
+  // Enqueue for cloud sync
+  await syncEngine.enqueueChange('jobs', 'update', updatedJob as unknown as Record<string, unknown>);
 
   return updatedJob;
 }
@@ -241,6 +251,9 @@ export async function settleUnpaidJob(
     await db.jobs.put(updatedJob);
     await db.auditLogs.put(auditEntry);
   });
+
+  // Enqueue for cloud sync
+  await syncEngine.enqueueChange('jobs', 'update', updatedJob as unknown as Record<string, unknown>);
 
   return updatedJob;
 }
@@ -296,6 +309,9 @@ export async function saveDailyClose(closeData: {
       at: now,
     });
   });
+
+  // Enqueue for cloud sync
+  await syncEngine.enqueueChange('daily_closes', 'insert', record as unknown as Record<string, unknown>);
 
   return record;
 }

@@ -1,0 +1,8 @@
+# Cloudflare Pages Configuration for Fanni Pro (فني برو)
+name = "fanni-pro"
+compatibility_date = "2024-09-23"
+pages_build_output_dir = "dist"
+
+[vars]
+VITE_DEFAULT_CURRENCY = "SAR"
+VITE_DEFAULT_TIMEZONE = "Asia/Riyadh"
