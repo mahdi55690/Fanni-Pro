@@ -24,6 +24,7 @@ import {
   Phone,
   FileText,
   Check,
+  X,
 } from 'lucide-react';
 
 interface QuickAddJobProps {
@@ -36,7 +37,6 @@ const COMMON_BRANDS = ['Apple', 'Samsung', 'Xiaomi', 'Huawei', 'Honor', 'Oppo', 
 export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }) => {
   const { shop, currentUser, defaultRule, serviceTypes } = useApp();
 
-  // Load previous models from history for autocomplete safely
   const modelHistory = useLiveQuery(async () => {
     try {
       const jobs = await db.jobs.toArray();
@@ -53,7 +53,6 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
     }
   }) || [];
 
-  // Form State
   const [selectedService, setSelectedService] = useState<ServiceType | null>(null);
   const [deviceBrand, setDeviceBrand] = useState('Apple');
   const [deviceModel, setDeviceModel] = useState('');
@@ -63,7 +62,6 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const [otherCost, setOtherCost] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   
-  // Optional customer and details
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [notes, setNotes] = useState('');
@@ -74,7 +72,6 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // Default select first service
   useEffect(() => {
     if (serviceTypes && serviceTypes.length > 0 && !selectedService) {
       const first = serviceTypes[0];
@@ -98,7 +95,6 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
     }
   };
 
-  // Live Commission Preview Calculation
   const priceHalalas = sarToHalalas(priceCharged);
   const discountHalalas = sarToHalalas(discount);
   const partsHalalas = sarToHalalas(partsCost);
@@ -156,7 +152,6 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
       onJobAdded(newJob.id);
 
       if (repeat) {
-        // Keep brand and service for quick repeat, reset price/notes
         setNotes('');
         setDeviceModel('');
         setIsSubmitting(false);
@@ -171,363 +166,371 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   };
 
   return (
-    <div className="bg-slate-900 text-slate-100 flex flex-col h-full max-w-md mx-auto select-none">
+    <div className="bg-slate-900 text-slate-100 flex flex-col w-full max-w-5xl mx-auto select-none">
       {/* Top Header */}
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl flex items-center justify-between mb-4 shadow-sm">
         <div>
-          <h2 className="text-base font-black text-white flex items-center gap-1.5">
-            <Plus className="w-5 h-5 text-emerald-400" />
+          <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <Plus className="w-5 h-5 text-emerald-400 stroke-[3]" />
             تسجيل عمل صيانة جديد
           </h2>
-          <p className="text-[11px] text-slate-400">إدخال فائق السرعة في أقل من 10 ثوانٍ</p>
+          <p className="text-xs text-slate-400">إدخال فائق السرعة، متوافق مع شاشات الكمبيوتر والجوال والآيباد</p>
         </div>
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700"
+            className="text-xs text-slate-400 hover:text-white px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 flex items-center gap-1"
           >
+            <X className="w-4 h-4" />
             إغلاق
           </button>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
-        {/* 1. Fast Service Chips (Most used first) */}
-        <div>
-          <label className="block text-xs font-bold text-slate-300 mb-2 flex items-center gap-1">
-            <Tag className="w-3.5 h-3.5 text-emerald-400" />
-            نوع الخدمة / السوفتوير
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {serviceTypes.map((srv) => {
-              const isSelected = selectedService?.id === srv.id;
-              return (
+      {/* Main 2-Column Responsive Layout on Desktop (md:grid-cols-12) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+        {/* Left Column on Desktop (7 cols): Service selection & Device Details */}
+        <div className="md:col-span-7 space-y-4">
+          {/* 1. Service Chips */}
+          <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+            <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <Tag className="w-4 h-4 text-emerald-400" />
+              نوع الخدمة / السوفتوير (الأكثر طلباً أولاً)
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {serviceTypes.map((srv) => {
+                const isSelected = selectedService?.id === srv.id;
+                return (
+                  <button
+                    key={srv.id}
+                    type="button"
+                    onClick={() => handleSelectService(srv)}
+                    className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between ${
+                      isSelected
+                        ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500'
+                        : 'bg-slate-900/80 border-slate-750 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="font-bold text-xs truncate">{srv.name_ar}</span>
+                    <span className="text-[11px] text-emerald-400 font-mono mt-1 font-bold">
+                      {formatCurrency(srv.default_price_halalas, { numeralSystem: shop?.numeral_system })}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Device Brand & Model Autocomplete */}
+          <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+            <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-emerald-400" />
+              الشركة المصنعة وموديل الجهاز
+            </label>
+
+            {/* Quick Brand Pills */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              {COMMON_BRANDS.map((b) => (
                 <button
-                  key={srv.id}
+                  key={b}
                   type="button"
-                  onClick={() => handleSelectService(srv)}
-                  className={`p-2.5 rounded-xl border text-right transition-all flex flex-col justify-between ${
-                    isSelected
-                      ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800'
+                  onClick={() => setDeviceBrand(b)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-colors ${
+                    deviceBrand === b
+                      ? 'bg-emerald-500 text-slate-950 font-black shadow-sm'
+                      : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-750'
                   }`}
                 >
-                  <span className="font-bold text-xs truncate">{srv.name_ar}</span>
-                  <span className="text-[11px] text-emerald-400 font-mono mt-1">
-                    {formatCurrency(srv.default_price_halalas, { numeralSystem: shop?.numeral_system })}
-                  </span>
+                  {b}
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 2. Device Brand Pills & Model Autocomplete */}
-        <div className="space-y-2">
-          <label className="block text-xs font-bold text-slate-300 flex items-center gap-1">
-            <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-            نوع وموديل الجهاز
-          </label>
-
-          {/* Quick Brand Pills */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {COMMON_BRANDS.map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => setDeviceBrand(b)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition-colors ${
-                  deviceBrand === b
-                    ? 'bg-emerald-500 text-slate-950 font-black'
-                    : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
-                }`}
-              >
-                {b}
-              </button>
-            ))}
-          </div>
-
-          {/* Model Autocomplete */}
-          <div className="relative">
-            <input
-              type="text"
-              list="device-models"
-              value={deviceModel}
-              onChange={(e) => setDeviceModel(e.target.value)}
-              placeholder="الموديل (مثال: iPhone 14 Pro / Galaxy A54)"
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-            />
-            <datalist id="device-models">
-              {modelHistory.map((m) => (
-                <option key={m} value={m} />
               ))}
-            </datalist>
-          </div>
-        </div>
-
-        {/* 3. Price & Financial Details */}
-        <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-slate-200 flex items-center gap-1">
-              <DollarSign className="w-4 h-4 text-emerald-400" />
-              السعر المطلوب (ر.س)
-            </label>
-            <button
-              type="button"
-              onClick={() => setShowCosts(!showCosts)}
-              className="text-[11px] text-emerald-400 hover:underline flex items-center gap-0.5"
-            >
-              {showCosts ? 'إخفاء التكاليف والخصم' : '+ تكلفة قطع / خصم'}
-              {showCosts ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
-          </div>
-
-          <div className="relative">
-            <input
-              type="number"
-              step="any"
-              value={priceCharged}
-              onChange={(e) => setPriceCharged(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xl font-black text-emerald-400 font-mono text-center focus:outline-none focus:border-emerald-500"
-              placeholder="0.00"
-            />
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-              ر.س
-            </span>
-          </div>
-
-          {/* Collapsible Costs & Discount */}
-          {showCosts && (
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/50">
-              <div>
-                <label className="block text-[10px] text-slate-400 mb-1">الخصم</label>
-                <input
-                  type="number"
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono text-center"
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-slate-400 mb-1">قطع غيار</label>
-                <input
-                  type="number"
-                  value={partsCost}
-                  onChange={(e) => setPartsCost(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono text-center"
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] text-slate-400 mb-1">تكاليف أخرى</label>
-                <input
-                  type="number"
-                  value={otherCost}
-                  onChange={(e) => setOtherCost(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono text-center"
-                  placeholder="0"
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 4. Payment Method Switcher */}
-        <div>
-          <label className="block text-xs font-bold text-slate-300 mb-2 flex items-center gap-1">
-            <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
-            طريقة الدفع
-          </label>
-          <div className="grid grid-cols-4 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('cash')}
-              className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
-                paymentMethod === 'cash'
-                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              <Banknote className="w-4 h-4" />
-              <span className="text-xs">نقدي</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('card')}
-              className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
-                paymentMethod === 'card'
-                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              <CreditCard className="w-4 h-4" />
-              <span className="text-xs">شبكة</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('transfer')}
-              className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
-                paymentMethod === 'transfer'
-                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
-                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              <ArrowRightLeft className="w-4 h-4" />
-              <span className="text-xs">تحويل</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('unpaid')}
-              className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
-                paymentMethod === 'unpaid'
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
-                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              <Clock className="w-4 h-4" />
-              <span className="text-xs">آجل</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 5. Live Commission Preview Card */}
-        <div className="bg-gradient-to-br from-slate-800 to-slate-850 border border-emerald-500/30 rounded-2xl p-3.5 shadow-lg">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-2 font-medium">
-            <span className="flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-              احتساب العمولة الفوري ({activeRuleSnapshot.percent}%)
-            </span>
-            <span>صافي الربح: {formatCurrency(previewResult.netProfitHalalas, { numeralSystem: shop?.numeral_system })}</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-center">
-            <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-2.5">
-              <span className="block text-[11px] text-emerald-300 font-bold mb-0.5">عمولة الفني</span>
-              <span className="text-base font-black text-emerald-400 font-mono">
-                {formatCurrency(
-                  paymentMethod === 'unpaid' && activeRuleSnapshot.calc_mode === 'on_collected'
-                    ? previewResult.pendingCommissionHalalas
-                    : previewResult.earnedCommissionHalalas,
-                  { numeralSystem: shop?.numeral_system }
-                )}
-              </span>
-              {paymentMethod === 'unpaid' && activeRuleSnapshot.calc_mode === 'on_collected' && (
-                <span className="block text-[9px] text-amber-400 mt-0.5 font-bold">(معلقة حتى السداد)</span>
-              )}
             </div>
 
-            <div className="bg-slate-900/60 border border-slate-700 rounded-xl p-2.5">
-              <span className="block text-[11px] text-slate-400 font-bold mb-0.5">حصة المحل</span>
-              <span className="text-base font-black text-slate-200 font-mono">
-                {formatCurrency(previewResult.shopShareHalalas, { numeralSystem: shop?.numeral_system })}
-              </span>
+            {/* Model Autocomplete */}
+            <div className="relative">
+              <input
+                type="text"
+                list="device-models"
+                value={deviceModel}
+                onChange={(e) => setDeviceModel(e.target.value)}
+                placeholder="الموديل (مثال: Galaxy S24 Ultra / iPhone 15 Pro)"
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              />
+              <datalist id="device-models">
+                {modelHistory.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
             </div>
           </div>
-        </div>
 
-        {/* 6. Optional Customer Info Accordion */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowOptionalFields(!showOptionalFields)}
-            className="w-full text-right text-xs text-slate-400 hover:text-slate-200 flex items-center justify-between py-1"
-          >
-            <span>+ بيانات العميل والرقم التسلسلي (اختياري)</span>
-            {showOptionalFields ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
+          {/* 3. Optional Customer Info Accordion */}
+          <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4">
+            <button
+              type="button"
+              onClick={() => setShowOptionalFields(!showOptionalFields)}
+              className="w-full text-right text-xs font-bold text-slate-300 hover:text-white flex items-center justify-between"
+            >
+              <span>+ بيانات العميل والرقم التسلسلي (اختياري)</span>
+              {showOptionalFields ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
 
-          {showOptionalFields && (
-            <div className="space-y-2.5 pt-2">
-              <div className="grid grid-cols-2 gap-2">
+            {showOptionalFields && (
+              <div className="space-y-3 pt-3 mt-3 border-t border-slate-700/60">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
+                      <User className="w-3 h-3" />
+                      اسم العميل
+                    </label>
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="اختياري"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
+                      <Phone className="w-3 h-3" />
+                      رقم الجوال
+                    </label>
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="05XXXXXXXX"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white font-mono"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
-                    <User className="w-3 h-3" />
-                    اسم العميل
+                    <Smartphone className="w-3 h-3" />
+                    رقم IMEI أو السيريال
                   </label>
                   <input
                     type="text"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="اختياري"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs text-white"
+                    value={imeiOrSerial}
+                    onChange={(e) => setImeiOrSerial(e.target.value)}
+                    placeholder="اختياري (15 رقم)"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
+                    <FileText className="w-3 h-3" />
+                    ملاحظات الصيانة
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="ملاحظات العطل أو كلمة مرور الجهاز..."
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column on Desktop (5 cols): Financials, Payment & Live Commission */}
+        <div className="md:col-span-5 space-y-4">
+          {/* Price & Costs Card */}
+          <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <DollarSign className="w-4 h-4 text-emerald-400" />
+                السعر المطلوب (ر.س)
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowCosts(!showCosts)}
+                className="text-[11px] text-emerald-400 hover:underline flex items-center gap-0.5"
+              >
+                {showCosts ? 'إخفاء التكاليف والخصم' : '+ تكلفة قطع / خصم'}
+                {showCosts ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            </div>
+
+            <div className="relative">
+              <input
+                type="number"
+                step="any"
+                value={priceCharged}
+                onChange={(e) => setPriceCharged(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3.5 text-2xl font-black text-emerald-400 font-mono text-center focus:outline-none focus:border-emerald-500"
+                placeholder="0.00"
+              />
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                ر.س
+              </span>
+            </div>
+
+            {/* Collapsible Costs */}
+            {showCosts && (
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-700/50">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">الخصم</label>
+                  <input
+                    type="number"
+                    value={discount}
+                    onChange={(e) => setDiscount(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono text-center"
+                    placeholder="0"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
-                    <Phone className="w-3 h-3" />
-                    رقم الجوال
-                  </label>
+                  <label className="block text-[10px] text-slate-400 mb-1">قطع غيار</label>
                   <input
-                    type="tel"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="05XXXXXXXX"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono"
+                    type="number"
+                    value={partsCost}
+                    onChange={(e) => setPartsCost(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono text-center"
+                    placeholder="0"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">أخرى</label>
+                  <input
+                    type="number"
+                    value={otherCost}
+                    onChange={(e) => setOtherCost(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono text-center"
+                    placeholder="0"
                   />
                 </div>
               </div>
+            )}
+          </div>
 
-              <div>
-                <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
-                  <Smartphone className="w-3 h-3" />
-                  رقم IMEI أو السيريال
-                </label>
-                <input
-                  type="text"
-                  value={imeiOrSerial}
-                  onChange={(e) => setImeiOrSerial(e.target.value)}
-                  placeholder="اختياري (15 رقم)"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs text-white font-mono"
-                />
+          {/* Payment Method Switcher */}
+          <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-2">
+            <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <CreditCard className="w-4 h-4 text-emerald-400" />
+              طريقة استلام الحساب
+            </label>
+            <div className="grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('cash')}
+                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                  paymentMethod === 'cash'
+                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
+                }`}
+              >
+                <Banknote className="w-4 h-4" />
+                <span className="text-xs">نقدي</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('card')}
+                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                  paymentMethod === 'card'
+                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
+                }`}
+              >
+                <CreditCard className="w-4 h-4" />
+                <span className="text-xs">شبكة</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('transfer')}
+                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                  paymentMethod === 'transfer'
+                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
+                }`}
+              >
+                <ArrowRightLeft className="w-4 h-4" />
+                <span className="text-xs">تحويل</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('unpaid')}
+                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                  paymentMethod === 'unpaid'
+                    ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
+                }`}
+              >
+                <Clock className="w-4 h-4" />
+                <span className="text-xs">آجل</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Live Commission Card */}
+          <div className="bg-gradient-to-br from-slate-800 to-slate-850 border border-emerald-500/30 rounded-2xl p-4 shadow-lg space-y-3">
+            <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
+              <span className="flex items-center gap-1 text-emerald-400 font-bold">
+                <Sparkles className="w-4 h-4" />
+                احتساب العمولة الفوري ({activeRuleSnapshot.percent}%)
+              </span>
+              <span>صافي الربح: <strong className="text-white font-mono">{formatCurrency(previewResult.netProfitHalalas, { numeralSystem: shop?.numeral_system })}</strong></span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-3">
+                <span className="block text-xs text-emerald-300 font-bold mb-0.5">حصتك (الفني)</span>
+                <span className="text-xl font-black text-emerald-400 font-mono">
+                  {formatCurrency(
+                    paymentMethod === 'unpaid' && activeRuleSnapshot.calc_mode === 'on_collected'
+                      ? previewResult.pendingCommissionHalalas
+                      : previewResult.earnedCommissionHalalas,
+                    { numeralSystem: shop?.numeral_system }
+                  )}
+                </span>
+                {paymentMethod === 'unpaid' && activeRuleSnapshot.calc_mode === 'on_collected' && (
+                  <span className="block text-[10px] text-amber-400 mt-1 font-bold">(معلقة حتى السداد)</span>
+                )}
               </div>
 
-              <div>
-                <label className="block text-[10px] text-slate-400 mb-1 flex items-center gap-1">
-                  <FileText className="w-3 h-3" />
-                  ملاحظات
-                </label>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="ملاحظات العطل أو كلمة مرور الجهاز..."
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs text-white"
-                />
+              <div className="bg-slate-900/60 border border-slate-750 rounded-xl p-3">
+                <span className="block text-xs text-slate-400 font-bold mb-0.5">حصة المحل</span>
+                <span className="text-xl font-black text-slate-200 font-mono">
+                  {formatCurrency(previewResult.shopShareHalalas, { numeralSystem: shop?.numeral_system })}
+                </span>
               </div>
             </div>
-          )}
+          </div>
+
+          {error && <p className="text-xs text-rose-400 text-center font-bold">{error}</p>}
+
+          {/* Save Action Buttons */}
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSave(false)}
+              className="flex-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-[0.98] text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2"
+            >
+              <Check className="w-4 h-4 stroke-[3]" />
+              {isSubmitting ? 'جاري الحفظ...' : 'حفظ العمل الآن'}
+            </button>
+
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => handleSave(true)}
+              title="حفظ العمل مع الاحتفاظ بنفس الجهاز ونوع الخدمة لإدخال سريع تالٍ"
+              className="flex-1 py-3.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-750 active:scale-[0.98] border border-slate-700 text-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+              حفظ وتكرار
+            </button>
+          </div>
         </div>
-
-        {error && <p className="text-xs text-rose-400 text-center font-bold">{error}</p>}
-      </div>
-
-      {/* Sticky Bottom Actions */}
-      <div className="p-3 bg-slate-950/80 border-t border-slate-800 flex gap-2">
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={() => handleSave(false)}
-          className="flex-2 py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2"
-        >
-          <Check className="w-4 h-4" />
-          {isSubmitting ? 'جاري الحفظ...' : 'حفظ العمل'}
-        </button>
-
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={() => handleSave(true)}
-          title="حفظ العمل مع الاحتفاظ بنفس الجهاز ونوع الخدمة لإدخال سريع تالٍ"
-          className="flex-1 py-3.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-700 text-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-          حفظ وتكرار
-        </button>
       </div>
     </div>
   );

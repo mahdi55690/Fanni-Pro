@@ -13,6 +13,7 @@ import {
   PlusCircle,
   CheckCircle2,
   MessageCircle,
+  Calendar,
 } from 'lucide-react';
 
 export const StatementView: React.FC = () => {
@@ -57,7 +58,6 @@ export const StatementView: React.FC = () => {
   const serviceTypes = useLiveQuery(() => db.serviceTypes.where('shop_id').equals(shop?.id || '').toArray()) || [];
   const serviceMap = new Map(serviceTypes.map((s) => [s.id, s.name_ar]));
 
-  // Dispute-Free Financial Calculation
   let totalCommissionEarnedHalalas = 0;
   let totalPendingCommissionHalalas = 0;
   let totalRevenueHalalas = 0;
@@ -76,7 +76,6 @@ export const StatementView: React.FC = () => {
   const netDueToTechnicianHalalas =
     totalCommissionEarnedHalalas - totalAdvancesHalalas - totalDeductedExpensesHalalas;
 
-  // Export to Excel using SheetJS
   const handleExportExcel = () => {
     const dataRows = jobs.map((j) => ({
       'التاريخ': j.date,
@@ -128,123 +127,136 @@ export const StatementView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-900 text-slate-100 max-w-md mx-auto w-full select-none pb-20">
+    <div className="flex-1 flex flex-col bg-slate-900 text-slate-100 w-full max-w-6xl mx-auto select-none">
       {/* Header */}
-      <header className="p-4 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
-        <div>
-          <h1 className="text-base font-black text-white flex items-center gap-1.5">
-            <FileText className="w-5 h-5 text-emerald-400" />
-            كشف الحساب والمخالصة
-          </h1>
-          <p className="text-[11px] text-slate-400">تصفية العمولات والسلفيات بدون نزاعات</p>
-        </div>
-
-        <input
-          type="month"
-          value={selectedMonth}
-          onChange={(e) => setSelectedMonth(e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
-        />
-      </header>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
-        {/* Dispute-Free Net Due Hero Card */}
-        <div className="bg-gradient-to-br from-emerald-950/80 via-slate-850 to-slate-900 border-2 border-emerald-500/50 rounded-3xl p-5 shadow-2xl">
-          <div className="flex items-center justify-between text-xs text-emerald-300 font-bold mb-1">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              صافي المبلغ النهائي المستحق للفني
-            </span>
-            <span className="font-mono text-[11px] text-slate-400">شهر {selectedMonth}</span>
+      <header className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-3 mb-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <FileText className="w-5 h-5" />
           </div>
-
-          <div className="text-3xl font-black text-emerald-400 font-mono tracking-tight my-2">
-            {formatCurrency(netDueToTechnicianHalalas, { numeralSystem: shop?.numeral_system })}
-          </div>
-
-          <div className="space-y-1.5 pt-3 border-t border-slate-700/60 text-xs">
-            <div className="flex justify-between text-slate-300">
-              <span className="flex items-center gap-1 text-slate-400">
-                <PlusCircle className="w-3.5 h-3.5 text-emerald-400" />
-                إجمالي العمولات المكتسبة ({jobs.length} عمل):
-              </span>
-              <strong className="font-mono text-emerald-300">
-                {formatCurrency(totalCommissionEarnedHalalas, { numeralSystem: shop?.numeral_system })}
-              </strong>
-            </div>
-
-            <div className="flex justify-between text-slate-300">
-              <span className="flex items-center gap-1 text-slate-400">
-                <MinusCircle className="w-3.5 h-3.5 text-rose-400" />
-                إجمالي السلفيات المسحوبة:
-              </span>
-              <strong className="font-mono text-rose-300">
-                - {formatCurrency(totalAdvancesHalalas, { numeralSystem: shop?.numeral_system })}
-              </strong>
-            </div>
-
-            {totalDeductedExpensesHalalas > 0 && (
-              <div className="flex justify-between text-slate-300">
-                <span className="flex items-center gap-1 text-slate-400">
-                  <MinusCircle className="w-3.5 h-3.5 text-rose-400" />
-                  مصروفات مخصومة:
-                </span>
-                <strong className="font-mono text-rose-300">
-                  - {formatCurrency(totalDeductedExpensesHalalas, { numeralSystem: shop?.numeral_system })}
-                </strong>
-              </div>
-            )}
+          <div>
+            <h1 className="text-base sm:text-lg font-black text-white">كشف الحساب والمخالصة الشهرية</h1>
+            <p className="text-xs text-slate-400">تصفية العمولات والسلفيات بحيادية تامة لمنع النزاعات</p>
           </div>
         </div>
 
-        {/* Action Export Buttons */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-850 border border-slate-700 rounded-xl px-2.5 py-1.5">
+            <Calendar className="w-4 h-4 text-emerald-400" />
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="bg-transparent text-xs text-slate-200 font-mono focus:outline-none"
+            />
+          </div>
+
           <button
             type="button"
             onClick={handleShareWhatsApp}
-            className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black transition-all flex items-center justify-center gap-1.5 shadow-md"
+            className="py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black transition-all flex items-center gap-1.5 shadow-md"
           >
-            <MessageCircle className="w-3.5 h-3.5" />
-            إرسال واتساب
+            <MessageCircle className="w-4 h-4" />
+            <span className="hidden sm:inline">إرسال للمالك واتساب</span>
+            <span className="sm:hidden">واتساب</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportExcel}
-            className="py-2.5 px-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700 active:scale-95 transition-all flex items-center justify-center gap-1.5"
+            className="py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-750 transition-all flex items-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5 text-sky-400" />
-            إكسل (Excel)
+            <Download className="w-4 h-4 text-sky-400" />
+            <span className="hidden sm:inline">تصدير إكسل</span>
+            <span className="sm:hidden">Excel</span>
           </button>
 
           <button
             type="button"
             onClick={() => window.print()}
-            className="py-2.5 px-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700 active:scale-95 transition-all flex items-center justify-center gap-1.5"
+            className="py-2 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-750 transition-all flex items-center gap-1.5"
           >
-            <Printer className="w-3.5 h-3.5 text-purple-400" />
-            طباعة كشف
+            <Printer className="w-4 h-4 text-purple-400" />
+            طباعة
           </button>
         </div>
+      </header>
 
+      {/* Dispute-Free Net Due Hero Card (Full Width on Desktop) */}
+      <div className="bg-gradient-to-br from-emerald-950/80 via-slate-850 to-slate-900 border-2 border-emerald-500/50 rounded-3xl p-5 sm:p-6 shadow-2xl mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300 font-bold mb-2">
+          <span className="flex items-center gap-2 text-sm">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            صافي المبلغ النهائي المستحق للفني لشهر {selectedMonth}
+          </span>
+          <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+            معادلة التصفية المعتمدة
+          </span>
+        </div>
+
+        <div className="text-3xl sm:text-4xl font-black text-emerald-400 font-mono tracking-tight my-3">
+          {formatCurrency(netDueToTechnicianHalalas, { numeralSystem: shop?.numeral_system })}
+        </div>
+
+        {/* Calculation Equation Breakdown */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-700/60 text-xs">
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-slate-300">
+              <PlusCircle className="w-4 h-4 text-emerald-400" />
+              العمولات المكتسبة:
+            </span>
+            <strong className="font-mono text-emerald-300 text-sm">
+              {formatCurrency(totalCommissionEarnedHalalas, { numeralSystem: shop?.numeral_system })}
+            </strong>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-slate-300">
+              <MinusCircle className="w-4 h-4 text-rose-400" />
+              السلفيات المسحوبة:
+            </span>
+            <strong className="font-mono text-rose-300 text-sm">
+              - {formatCurrency(totalAdvancesHalalas, { numeralSystem: shop?.numeral_system })}
+            </strong>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-slate-300">
+              <MinusCircle className="w-4 h-4 text-rose-400" />
+              مصروفات مخصومة:
+            </span>
+            <strong className="font-mono text-rose-300 text-sm">
+              - {formatCurrency(totalDeductedExpensesHalalas, { numeralSystem: shop?.numeral_system })}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content: Advances Ledger & Detailed Job Audit Table */}
+      <div className="space-y-4">
         {/* Advances History Table */}
-        <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-2">
-          <h2 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-            <MinusCircle className="w-4 h-4 text-rose-400" />
-            سجل السلفيات المأخوذة خلال الشهر ({advances.length})
-          </h2>
+        <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-700/60">
+            <h2 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <MinusCircle className="w-4 h-4 text-rose-400" />
+              سجل السلفيات المأخوذة خلال الشهر ({advances.length})
+            </h2>
+            <span className="text-xs text-rose-300 font-mono font-bold">
+              مجموع: {formatCurrency(totalAdvancesHalalas, { numeralSystem: shop?.numeral_system })}
+            </span>
+          </div>
 
           {advances.length === 0 ? (
-            <p className="text-xs text-slate-500 py-1">لا توجد سلفيات مسجلة لهذا الشهر</p>
+            <p className="text-xs text-slate-500 py-3 text-center">لا توجد سلفيات مسجلة لهذا الشهر</p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
               {advances.map((adv) => (
-                <div key={adv.id} className="flex items-center justify-between p-2 rounded-xl bg-slate-900/60 border border-slate-750 text-xs">
+                <div key={adv.id} className="p-3 rounded-xl bg-slate-900/60 border border-slate-750 flex items-center justify-between text-xs">
                   <div>
-                    <span className="font-bold text-slate-200">{adv.note || 'سلفة نقدية'}</span>
-                    <span className="block text-[10px] text-slate-400">{adv.date}</span>
+                    <span className="font-bold text-slate-200 block">{adv.note || 'سلفة نقدية'}</span>
+                    <span className="text-[10px] text-slate-400">{adv.date}</span>
                   </div>
-                  <strong className="font-mono text-rose-400">
+                  <strong className="font-mono text-rose-400 text-sm">
                     {formatCurrency(adv.amount_halalas, { numeralSystem: shop?.numeral_system })}
                   </strong>
                 </div>
@@ -253,21 +265,68 @@ export const StatementView: React.FC = () => {
           )}
         </div>
 
-        {/* Jobs Itemized Audit List */}
-        <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-2">
-          <div className="flex items-center justify-between">
+        {/* Detailed Month Jobs Ledger */}
+        <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-700/60">
             <h2 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-emerald-400" />
-              تفاصيل أعمال الشهر الخاضعة للعمولة ({jobs.length})
+              سجل تفاصيل العمليات الخاضعة للعمولة ({jobs.length} عمل)
             </h2>
-            <span className="text-[10px] text-slate-400">شفافية تامة</span>
+            <span className="text-xs text-slate-400">شفافية كاملة</span>
           </div>
 
-          <div className="space-y-1.5 max-h-80 overflow-y-auto no-scrollbar">
+          {/* Desktop Table View */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-700 text-slate-400 font-semibold bg-slate-900/60">
+                  <th className="py-2.5 px-3">التاريخ</th>
+                  <th className="py-2.5 px-3">#</th>
+                  <th className="py-2.5 px-3">الجهاز والموديل</th>
+                  <th className="py-2.5 px-3">نوع الخدمة</th>
+                  <th className="py-2.5 px-3 text-center">الدفع</th>
+                  <th className="py-2.5 px-3 text-left">السعر</th>
+                  <th className="py-2.5 px-3 text-left">القطع والتكاليف</th>
+                  <th className="py-2.5 px-3 text-left">عمولة الفني</th>
+                  <th className="py-2.5 px-3 text-left">حصة المحل</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {jobs.map((j) => (
+                  <tr key={j.id} className="hover:bg-slate-800/60 transition-colors">
+                    <td className="py-2.5 px-3 font-mono text-slate-400">{j.date}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-300">#{j.daily_number}</td>
+                    <td className="py-2.5 px-3 text-white font-medium">{j.device_brand} {j.device_model}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{serviceMap.get(j.service_type_id) || 'صيانة'}</td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-300">
+                        {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-200">
+                      {formatCurrency(j.price_charged_halalas - j.discount_halalas, { numeralSystem: shop?.numeral_system })}
+                    </td>
+                    <td className="py-2.5 px-3 text-left font-mono text-slate-400">
+                      {formatCurrency(j.parts_cost_halalas + j.other_cost_halalas, { numeralSystem: shop?.numeral_system })}
+                    </td>
+                    <td className="py-2.5 px-3 text-left font-mono font-bold text-emerald-400">
+                      +{formatCurrency(j.earned_commission_halalas, { numeralSystem: shop?.numeral_system })}
+                    </td>
+                    <td className="py-2.5 px-3 text-left font-mono text-slate-300">
+                      {formatCurrency(j.shop_share_halalas, { numeralSystem: shop?.numeral_system })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Card List View */}
+          <div className="md:hidden space-y-2 max-h-96 overflow-y-auto no-scrollbar">
             {jobs.map((j) => (
               <div
                 key={j.id}
-                className="flex items-center justify-between p-2 rounded-xl bg-slate-900/50 border border-slate-750 text-xs"
+                className="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-slate-750 text-xs"
               >
                 <div className="truncate max-w-[200px]">
                   <span className="font-bold text-slate-200 block truncate">

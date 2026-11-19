@@ -39,7 +39,6 @@ export const OnboardingWizard: React.FC = () => {
     if (!shopName.trim()) return false;
     if (!techName.trim()) return false;
     
-    // Clean phone number
     const cleanPhone = ownerWhatsApp.replace(/\D/g, '');
     if (cleanPhone.length < 9) {
       setPhoneError('يرجى إدخال رقم واتساب صحيح يبدأ بـ 05 أو 9665');
@@ -61,7 +60,6 @@ export const OnboardingWizard: React.FC = () => {
   const handleFinish = async () => {
     setIsSubmitting(true);
     try {
-      // Normalize Saudi WhatsApp number to international format e.g. 966501234567
       let cleanPhone = ownerWhatsApp.replace(/\D/g, '');
       if (cleanPhone.startsWith('05')) {
         cleanPhone = '966' + cleanPhone.substring(1);
@@ -96,14 +94,16 @@ export const OnboardingWizard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between p-4 max-w-md mx-auto select-none">
+    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between p-4 sm:p-6 md:p-8 select-none">
       {/* Header */}
-      <header className="pt-6 pb-4 text-center">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 mb-3 shadow-lg shadow-emerald-500/20">
-          <Wrench className="w-8 h-8" />
+      <header className="pt-6 pb-4 text-center max-w-xl mx-auto w-full">
+        <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 mb-3 shadow-lg shadow-emerald-500/20">
+          <Wrench className="w-8 h-8 sm:w-9 sm:h-9" />
         </div>
-        <h1 className="text-2xl font-black tracking-tight text-white">فني برو | Fanni Pro</h1>
-        <p className="text-xs text-slate-400 mt-1">نظام إدارة صيانة الجوالات واحتساب عمولة الفني بدقة الهللة</p>
+        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">فني برو | Fanni Pro</h1>
+        <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-sm mx-auto">
+          نظام متكامل لإدارة صيانة الجوالات واحتساب عمولة الفني بدقة الهللة بدون نزاعات
+        </p>
 
         {/* Step Indicator */}
         <div className="flex items-center justify-center gap-2 mt-6">
@@ -112,10 +112,10 @@ export const OnboardingWizard: React.FC = () => {
               key={s}
               className={`h-2 rounded-full transition-all duration-300 ${
                 s === step
-                  ? 'w-8 bg-emerald-400'
+                  ? 'w-10 sm:w-12 bg-emerald-400'
                   : s < step
-                  ? 'w-2 bg-emerald-600'
-                  : 'w-2 bg-slate-700'
+                  ? 'w-3 bg-emerald-600'
+                  : 'w-3 bg-slate-700'
               }`}
             />
           ))}
@@ -128,37 +128,39 @@ export const OnboardingWizard: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Content Card */}
-      <main className="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-5 shadow-xl my-auto backdrop-blur-sm">
+      {/* Main Content Card (Responsive on Desktop max-w-2xl) */}
+      <main className="bg-slate-800/90 border border-slate-700/80 rounded-3xl p-5 sm:p-7 shadow-2xl my-auto backdrop-blur-sm max-w-2xl mx-auto w-full">
         {/* STEP 1: Shop Details & Owner WhatsApp */}
         {step === 1 && (
           <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Smartphone className="w-4 h-4 text-emerald-400" />
-                اسم المحل أو المركز
-              </label>
-              <input
-                type="text"
-                value={shopName}
-                onChange={(e) => setShopName(e.target.value)}
-                placeholder="مثال: مركز الأفق لصيانة الجوالات"
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <Smartphone className="w-4 h-4 text-emerald-400" />
+                  اسم المحل أو المركز
+                </label>
+                <input
+                  type="text"
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  placeholder="مثال: مركز الأفق لصيانة الجوالات"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <UserCheck className="w-4 h-4 text-emerald-400" />
-                اسم الفني (أنت)
-              </label>
-              <input
-                type="text"
-                value={techName}
-                onChange={(e) => setTechName(e.target.value)}
-                placeholder="مثال: مهدي فني السوفتوير"
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-emerald-400" />
+                  اسم الفني (أنت)
+                </label>
+                <input
+                  type="text"
+                  value={techName}
+                  onChange={(e) => setTechName(e.target.value)}
+                  placeholder="مثال: مهدي فني السوفتوير"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
             </div>
 
             <div>
@@ -173,7 +175,7 @@ export const OnboardingWizard: React.FC = () => {
                   value={ownerWhatsApp}
                   onChange={(e) => setOwnerWhatsApp(e.target.value)}
                   placeholder="05XXXXXXXX"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-left font-mono"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-left font-mono"
                 />
               </div>
               {phoneError && <p className="text-xs text-rose-400 mt-1">{phoneError}</p>}
@@ -192,11 +194,11 @@ export const OnboardingWizard: React.FC = () => {
                 <Percent className="w-4 h-4 text-emerald-400" />
                 أساس احتساب العمولة
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setBase('net_profit')}
-                  className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between ${
+                  className={`p-3.5 rounded-xl border text-right transition-all flex flex-col justify-between ${
                     base === 'net_profit'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white ring-1 ring-emerald-500'
                       : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-900'
@@ -211,7 +213,7 @@ export const OnboardingWizard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setBase('gross_price')}
-                  className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between ${
+                  className={`p-3.5 rounded-xl border text-right transition-all flex flex-col justify-between ${
                     base === 'gross_price'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white ring-1 ring-emerald-500'
                       : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-900'
@@ -226,21 +228,21 @@ export const OnboardingWizard: React.FC = () => {
             </div>
 
             {/* Percentage selector */}
-            <div>
-              <div className="flex justify-between items-center mb-1.5">
+            <div className="bg-slate-900/60 border border-slate-700/60 rounded-2xl p-4">
+              <div className="flex justify-between items-center mb-2">
                 <label className="text-xs font-semibold text-slate-300">نسبة عمولتك من كل عملية</label>
-                <span className="text-lg font-black text-emerald-400 font-mono">{percent}%</span>
+                <span className="text-xl font-black text-emerald-400 font-mono">{percent}%</span>
               </div>
-              <div className="grid grid-cols-4 gap-1.5 mb-2">
+              <div className="grid grid-cols-4 gap-2 mb-3">
                 {[40, 45, 50, 60].map((p) => (
                   <button
                     key={p}
                     type="button"
                     onClick={() => setPercent(p)}
-                    className={`py-2 rounded-lg text-xs font-bold transition-colors ${
+                    className={`py-2 rounded-xl text-xs font-bold transition-colors ${
                       percent === p
                         ? 'bg-emerald-500 text-slate-950 font-black'
-                        : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-700'
+                        : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
                     }`}
                   >
                     {p}%
@@ -267,7 +269,7 @@ export const OnboardingWizard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCalcMode('on_collected')}
-                  className={`w-full p-2.5 rounded-xl border text-right transition-all flex items-start gap-2.5 ${
+                  className={`w-full p-3 rounded-xl border text-right transition-all flex items-start gap-3 ${
                     calcMode === 'on_collected'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white'
                       : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-900'
@@ -279,8 +281,8 @@ export const OnboardingWizard: React.FC = () => {
                     }`}
                   />
                   <div>
-                    <div className="font-bold text-xs">عند التحصيل الفعلي فقط (الموصى به لمنع النزاعات)</div>
-                    <div className="text-[11px] text-slate-400 leading-tight">
+                    <div className="font-bold text-xs sm:text-sm">عند التحصيل الفعلي فقط (الموصى به لمنع النزاعات)</div>
+                    <div className="text-[11px] text-slate-400 leading-tight mt-0.5">
                       الأعمال غير المدفوعة تظهر كـ "عمولة معلقة" ولا تُحسب في صافي المستحق إلا بعد السداد.
                     </div>
                   </div>
@@ -289,7 +291,7 @@ export const OnboardingWizard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCalcMode('on_invoice')}
-                  className={`w-full p-2.5 rounded-xl border text-right transition-all flex items-start gap-2.5 ${
+                  className={`w-full p-3 rounded-xl border text-right transition-all flex items-start gap-3 ${
                     calcMode === 'on_invoice'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white'
                       : 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-900'
@@ -301,8 +303,8 @@ export const OnboardingWizard: React.FC = () => {
                     }`}
                   />
                   <div>
-                    <div className="font-bold text-xs">عند إصدار الفاتورة فوراً</div>
-                    <div className="text-[11px] text-slate-400 leading-tight">
+                    <div className="font-bold text-xs sm:text-sm">عند إصدار الفاتورة فوراً</div>
+                    <div className="text-[11px] text-slate-400 leading-tight mt-0.5">
                       تحسب العمولة مباشرة بمجرد اكتمال العمل حتى لو كان الحساب مؤجلاً.
                     </div>
                   </div>
@@ -316,75 +318,76 @@ export const OnboardingWizard: React.FC = () => {
         {step === 3 && (
           <div className="space-y-4">
             <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60">
-                <div>
-                  <div className="text-xs font-semibold text-white">العملة والمنطقة</div>
-                  <div className="text-[11px] text-slate-400">ريال سعودي (SAR) — توقيت الرياض</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60">
+                  <div>
+                    <div className="text-xs font-semibold text-white">العملة والمنطقة</div>
+                    <div className="text-[11px] text-slate-400">ريال سعودي (SAR) — الرياض</div>
+                  </div>
+                  <span className="text-xs px-2.5 py-1 rounded bg-slate-800 text-emerald-400 font-mono border border-slate-700">
+                    ر.س
+                  </span>
                 </div>
-                <span className="text-xs px-2.5 py-1 rounded bg-slate-800 text-emerald-400 font-mono border border-slate-700">
-                  ر.س
-                </span>
+
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60">
+                  <div>
+                    <div className="text-xs font-semibold text-white">شكل الأرقام</div>
+                    <div className="text-[11px] text-slate-400">الإنجليزية أو الهندية</div>
+                  </div>
+                  <div className="flex bg-slate-800 rounded-lg p-0.5 border border-slate-700 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setNumeralSystem('western')}
+                      className={`px-3 py-1 rounded font-bold ${
+                        numeralSystem === 'western' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-400'
+                      }`}
+                    >
+                      123
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNumeralSystem('arabic')}
+                      className={`px-3 py-1 rounded font-bold ${
+                        numeralSystem === 'arabic' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-400'
+                      }`}
+                    >
+                      ١٢٣
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              {/* Digits Switch */}
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60">
-                <div>
-                  <div className="text-xs font-semibold text-white">شكل الأرقام في التطبيق</div>
-                  <div className="text-[11px] text-slate-400">الأرقام الإنجليزية الافتراضية أو الهندية</div>
-                </div>
-                <div className="flex bg-slate-800 rounded-lg p-0.5 border border-slate-700 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setNumeralSystem('western')}
-                    className={`px-2.5 py-1 rounded font-bold ${
-                      numeralSystem === 'western' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
-                    }`}
-                  >
-                    123
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNumeralSystem('arabic')}
-                    className={`px-2.5 py-1 rounded font-bold ${
-                      numeralSystem === 'arabic' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
-                    }`}
-                  >
-                    ١٢٣
-                  </button>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-white">إظهار التاريخ الهجري</div>
+                    <div className="text-[11px] text-slate-400">عرض تقويم أم القرى</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={hijriEnabled}
+                    onChange={(e) => setHijriEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between p-3.5 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-white">ضريبة القيمة المضافة (15%)</div>
+                    <div className="text-[11px] text-slate-400">معطلة افتراضياً</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={vatEnabled}
+                    onChange={(e) => setVatEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer"
+                  />
+                </label>
               </div>
-
-              {/* Hijri Calendar */}
-              <label className="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-white">إظهار التاريخ الهجري</div>
-                  <div className="text-[11px] text-slate-400">عرض التاريخ الهجري مع الميلادي في التقارير</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={hijriEnabled}
-                  onChange={(e) => setHijriEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 cursor-pointer"
-                />
-              </label>
-
-              {/* VAT 15% Toggle */}
-              <label className="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
-                <div>
-                  <div className="text-xs font-semibold text-white">تفعيل ضريبة القيمة المضافة (15%)</div>
-                  <div className="text-[11px] text-slate-400">إضافة حقول الضريبة على الفواتير (معطلة افتراضياً)</div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={vatEnabled}
-                  onChange={(e) => setVatEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 cursor-pointer"
-                />
-              </label>
 
               {/* Realistic Demo Data Option */}
-              <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-950/40 to-slate-900 border border-emerald-500/40 shadow-inner">
-                <label className="flex items-start gap-2.5 cursor-pointer">
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/40 to-slate-900 border border-emerald-500/40 shadow-inner">
+                <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={loadDemo}
@@ -392,11 +395,11 @@ export const OnboardingWizard: React.FC = () => {
                     className="w-5 h-5 accent-emerald-500 cursor-pointer mt-0.5 shrink-0"
                   />
                   <div>
-                    <div className="text-xs font-bold text-emerald-300 flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      تحميل 30 يوماً من البيانات التجريبية الواقعية
+                    <div className="text-xs sm:text-sm font-bold text-emerald-300 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4" />
+                      تحميل 30 يوماً من البيانات التجريبية الواقعية (سعودية)
                     </div>
-                    <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+                    <div className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed">
                       سجلات صيانة سوفتوير سعودية واقعية (آيفون، سامسونج، فك حماية، نقل بيانات، سلفيات وتقارير إقفال) لتجربة جميع الرسوم البيانية وكشف الحساب فوراً. يمكن حذفها في أي وقت من الإعدادات.
                     </div>
                   </div>
@@ -408,12 +411,12 @@ export const OnboardingWizard: React.FC = () => {
       </main>
 
       {/* Footer Navigation Buttons */}
-      <footer className="pt-4 flex items-center justify-between gap-3">
+      <footer className="pt-4 flex items-center justify-between gap-3 max-w-2xl mx-auto w-full">
         {step > 1 ? (
           <button
             type="button"
             onClick={() => setStep((s) => (s - 1) as 1 | 2)}
-            className="flex-1 py-3 px-4 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 py-3.5 px-5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-750 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
           >
             <ArrowRight className="w-4 h-4" />
             السابق
@@ -426,7 +429,7 @@ export const OnboardingWizard: React.FC = () => {
           <button
             type="button"
             onClick={handleNext}
-            className="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-[0.98] text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2"
           >
             التالي
             <ArrowLeft className="w-4 h-4" />
@@ -436,7 +439,7 @@ export const OnboardingWizard: React.FC = () => {
             type="button"
             disabled={isSubmitting}
             onClick={handleFinish}
-            className="flex-2 py-3 px-6 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-[0.98] text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2"
+            className="flex-2 py-3.5 px-8 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-[0.98] text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2"
           >
             {isSubmitting ? 'جاري تجهيز النظام...' : 'بدء استخدام فني برو'}
             <CheckCircle2 className="w-4 h-4" />
