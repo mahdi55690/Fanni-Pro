@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { returnJob, settleUnpaidJob, deleteJob } from '../db/jobs';
-import { formatCurrency } from '../utils/currency';
+import { returnJob, settleUnpaidJob, deleteJob, updateJob } from '../db/jobs';
+import { formatCurrency, sarToHalalas } from '../utils/currency';
+import { calculateCommission } from '../utils/commission';
 import { getTodayDateString, formatArabicDate, formatHijriDate, formatTime } from '../utils/date';
 import { CloseDayModal } from './CloseDayModal';
-import type { Job } from '../types';
+import type { Job, ServerCostPaidBy } from '../types';
 import {
   Plus,
   Lock,
@@ -20,6 +21,9 @@ import {
   Calendar,
   Layers,
   MessageCircle,
+  Pencil,
+  Server,
+  X,
 } from 'lucide-react';
 
 interface TodayDashboardProps {
@@ -39,6 +43,13 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   const [activeJobAction, setActiveJobAction] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [showReturnModal, setShowReturnModal] = useState<Job | null>(null);
+
+  // Edit Job State (Server Cost & Pricing)
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
+  const [editPrice, setEditPrice] = useState<string>('0');
+  const [editServerCost, setEditServerCost] = useState<string>('0');
+  const [editServerPaidBy, setEditServerPaidBy] = useState<ServerCostPaidBy>('deduct_first');
+  const [editPartsCost, setEditPartsCost] = useState<string>('0');
 
   // Live queries for jobs and daily close on selectedDate
   const jobs = useLiveQuery(
@@ -137,6 +148,32 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
       await deleteJob(jobId, currentUser.id);
       setActiveJobAction(null);
     }
+  };
+
+  const handleOpenEdit = (job: Job) => {
+    setEditingJob(job);
+    setEditPrice((job.price_charged_halalas / 100).toString());
+    setEditServerCost(((job.server_cost_halalas || 0) / 100).toString());
+    setEditServerPaidBy(job.server_cost_paid_by || 'deduct_first');
+    setEditPartsCost(((job.parts_cost_halalas || 0) / 100).toString());
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingJob || !currentUser) return;
+    const pCharged = sarToHalalas(parseFloat(editPrice) || 0);
+    const sCost = sarToHalalas(parseFloat(editServerCost) || 0);
+    const pCost = sarToHalalas(parseFloat(editPartsCost) || 0);
+
+    await updateJob({
+      jobId: editingJob.id,
+      userId: currentUser.id,
+      priceChargedHalalas: pCharged,
+      serverCostHalalas: sCost,
+      serverCostPaidBy: editServerPaidBy,
+      partsCostHalalas: pCost,
+    });
+
+    setEditingJob(null);
   };
 
   const handleNotifyCustomerReady = (job: Job) => {
@@ -424,6 +461,17 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                                   <span>واتساب</span>
                                 </button>
                               )}
+                              {!isReturned && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEdit(job)}
+                                  title="تعديل تفاصيل العملية وتكلفة السيرفر"
+                                  className="text-blue-400 hover:text-blue-300 p-1 flex items-center gap-1 text-[11px] font-bold"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  <span>تعديل</span>
+                                </button>
+                              )}
                               {isUnpaid && !isReturned && (
                                 <button
                                   type="button"
@@ -548,6 +596,16 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                               <span>واتساب</span>
                             </button>
                           )}
+                          {!isReturned && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(job)}
+                              className="text-blue-400 hover:text-blue-300 font-bold flex items-center gap-1"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>تعديل</span>
+                            </button>
+                          )}
                           {isUnpaid && !isReturned && (
                             <button
                               type="button"
@@ -664,6 +722,207 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Edit Job & Server Cost Modal */}
+      {editingJob && (() => {
+        const pChargedHalalas = sarToHalalas(parseFloat(editPrice) || 0);
+        const sCostHalalas = sarToHalalas(parseFloat(editServerCost) || 0);
+        const pCostHalalas = sarToHalalas(parseFloat(editPartsCost) || 0);
+        const liveCalc = calculateCommission({
+          priceChargedHalalas: pChargedHalalas,
+          discountHalalas: editingJob.discount_halalas,
+          partsCostHalalas: pCostHalalas,
+          otherCostHalalas: editingJob.other_cost_halalas,
+          serverCostHalalas: sCostHalalas,
+          serverCostPaidBy: editServerPaidBy,
+          rule: editingJob.commission_rule_snapshot,
+        });
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-700/80 rounded-2xl p-5 max-w-lg w-full space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                    <Pencil className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">تعديل العملية وتكلفة السيرفر #{editingJob.daily_number}</h3>
+                    <p className="text-[10px] text-slate-400">{editingJob.device_brand} {editingJob.device_model}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingJob(null)}
+                  className="text-slate-400 hover:text-white p-1"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Price Charged & Parts Cost */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">السعر المطلوب (ر.س)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">قطع الغيار / أخرى (ر.س)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={editPartsCost}
+                    onChange={(e) => setEditPartsCost(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Server Cost (Editable + Quick Pills) */}
+              <div className="space-y-2 bg-slate-950/60 p-3 rounded-xl border border-blue-500/30">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-blue-300 flex items-center gap-1.5">
+                    <Server className="w-4 h-4" />
+                    تكلفة سيرفر / كردت الفك (ر.س)
+                  </span>
+                  <span className="text-xs font-mono font-black text-blue-400">
+                    {editServerCost || '0'} ر.س
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={editServerCost === '0' ? '' : editServerCost}
+                    onChange={(e) => setEditServerCost(e.target.value === '' ? '0' : e.target.value)}
+                    placeholder="أدخل مبلغ السيرفر (مثال: 15، 25، 30)"
+                    className="w-full bg-slate-900 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none"
+                  />
+                </div>
+
+                {/* Pills */}
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                  {['0', '10', '15', '20', '25', '30', '50', '75', '100'].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setEditServerCost(amt)}
+                      className={`py-1 px-2.5 rounded-lg text-[10px] font-mono font-bold shrink-0 transition-all ${
+                        editServerCost === amt
+                          ? 'bg-blue-500 text-slate-950 font-black'
+                          : 'bg-slate-900 text-slate-400 border border-slate-700 hover:bg-slate-800'
+                      }`}
+                    >
+                      {amt === '0' ? 'بدون' : `${amt} ر.س`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Server Deduction Method Selector */}
+              {Number(editServerCost) > 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold text-slate-300">طريقة احتساب خصم السيرفر:</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditServerPaidBy('deduct_first')}
+                      className={`p-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center ${
+                        editServerPaidBy === 'deduct_first'
+                          ? 'bg-blue-500 text-slate-950 font-black ring-2 ring-blue-400'
+                          : 'bg-slate-800 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      <span>خصم السيرفر أولاً ✨</span>
+                      <span className="text-[9px] opacity-80">(النسبة من الصافي)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditServerPaidBy('shop')}
+                      className={`p-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center ${
+                        editServerPaidBy === 'shop'
+                          ? 'bg-emerald-500 text-slate-950 font-black ring-2 ring-emerald-400'
+                          : 'bg-slate-800 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      <span>على المحل 🏢</span>
+                      <span className="text-[9px] opacity-80">(الفني لا يتأثر)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditServerPaidBy('technician')}
+                      className={`p-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center ${
+                        editServerPaidBy === 'technician'
+                          ? 'bg-purple-500 text-white font-black ring-2 ring-purple-400'
+                          : 'bg-slate-800 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      <span>على الفني 🧑‍🔧</span>
+                      <span className="text-[9px] opacity-80">(تُخصم من العمولة)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditServerPaidBy('split')}
+                      className={`p-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center ${
+                        editServerPaidBy === 'split'
+                          ? 'bg-amber-500 text-slate-950 font-black ring-2 ring-amber-400'
+                          : 'bg-slate-800 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      <span>مناصفة ٥٠/٥٠ ⚖️</span>
+                      <span className="text-[9px] opacity-80">(نصف بنصف)</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Live Impact Preview */}
+              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs flex justify-between items-center">
+                <div>
+                  <span className="block text-[10px] text-slate-400">عمولة الفني:</span>
+                  <strong className="text-emerald-400 font-mono text-sm">{formatCurrency(liveCalc.nominalCommissionHalalas, { numeralSystem: shop?.numeral_system })}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-slate-400">حصة المحل:</span>
+                  <strong className="text-slate-200 font-mono text-sm">{formatCurrency(liveCalc.shopShareHalalas, { numeralSystem: shop?.numeral_system })}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-slate-400">صافي الربح:</span>
+                  <strong className="text-white font-mono text-sm">{formatCurrency(liveCalc.netProfitHalalas, { numeralSystem: shop?.numeral_system })}</strong>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={handleSaveEdit}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-400 hover:to-indigo-400 text-white font-black text-xs shadow-lg shadow-blue-500/20"
+                >
+                  حفظ التعديلات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingJob(null)}
+                  className="py-2.5 px-4 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Close Day Dialog */}
       {showCloseModal && (

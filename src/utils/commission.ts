@@ -1,7 +1,7 @@
 // Pure Commission Engine for Fanni Pro
 // All calculations are done in integer Halalas (1 SAR = 100 Halalas) to guarantee zero floating-point drift.
 
-import type { CommissionRule, CommissionRuleSnapshot } from '../types';
+import type { CommissionRule, CommissionRuleSnapshot, ServerCostPaidBy } from '../types';
 
 export interface CommissionCalculationInput {
   priceChargedHalalas: number;
@@ -9,7 +9,7 @@ export interface CommissionCalculationInput {
   partsCostHalalas?: number;
   otherCostHalalas?: number;
   serverCostHalalas?: number;
-  serverCostPaidBy?: 'shop' | 'technician' | 'split';
+  serverCostPaidBy?: ServerCostPaidBy;
   amountPaidHalalas?: number;
   isReturned?: boolean;
   rule: CommissionRuleSnapshot;
@@ -105,7 +105,10 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
   let techCostDeduction = 0;
 
   if (serverCostHalalas > 0) {
-    if (serverCostPaidBy === 'technician') {
+    if (serverCostPaidBy === 'deduct_first') {
+      // Deduct server cost from price first, then calculate commission on remainder
+      effectiveShopCosts += serverCostHalalas;
+    } else if (serverCostPaidBy === 'technician') {
       techCostDeduction = serverCostHalalas;
     } else if (serverCostPaidBy === 'split') {
       const half = Math.round(serverCostHalalas / 2);
@@ -120,9 +123,12 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
   const totalCostsHalalas = effectiveShopCosts + techCostDeduction;
   const netProfitHalalas = Math.max(0, finalPriceHalalas - effectiveShopCosts);
 
-  // 1. Determine base according to rule.base
+  // 1. Determine base according to rule.base and server deduction choice
   let baseHalalas = 0;
-  if (rule.base === 'gross_price') {
+  if (serverCostPaidBy === 'deduct_first' && serverCostHalalas > 0) {
+    // Specifically calculate percentage after deducting server cost (and other parts/costs)
+    baseHalalas = Math.max(0, finalPriceHalalas - serverCostHalalas - partsCostHalalas - otherCostHalalas);
+  } else if (rule.base === 'gross_price') {
     baseHalalas = finalPriceHalalas;
   } else {
     // 'net_profit' (default)

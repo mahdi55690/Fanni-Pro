@@ -2,7 +2,7 @@
 // Handles integer halalas, sequential numbering, audit logs, and commission snapshots.
 
 import { db } from './index';
-import type { Job, CommissionRuleSnapshot, PaymentMethod, DailyClose, AuditLog } from '../types';
+import type { Job, CommissionRuleSnapshot, PaymentMethod, DailyClose, AuditLog, ServerCostPaidBy } from '../types';
 import { calculateCommission } from '../utils/commission';
 import { syncEngine } from '../services/syncEngine';
 
@@ -22,7 +22,7 @@ export interface CreateJobInput {
   partsCostHalalas?: number;
   otherCostHalalas?: number;
   serverCostHalalas?: number;
-  serverCostPaidBy?: 'shop' | 'technician' | 'split';
+  serverCostPaidBy?: ServerCostPaidBy;
   paymentMethod: PaymentMethod;
   ruleSnapshot: CommissionRuleSnapshot;
 }
@@ -130,6 +130,101 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
   await syncEngine.enqueueChange('jobs', 'insert', newJob as unknown as Record<string, unknown>);
 
   return newJob;
+}
+
+export interface UpdateJobInput {
+  jobId: string;
+  userId: string;
+  priceChargedHalalas?: number;
+  discountHalalas?: number;
+  partsCostHalalas?: number;
+  otherCostHalalas?: number;
+  serverCostHalalas?: number;
+  serverCostPaidBy?: ServerCostPaidBy;
+  paymentMethod?: PaymentMethod;
+  deviceBrand?: string;
+  deviceModel?: string;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+}
+
+export async function updateJob(input: UpdateJobInput): Promise<Job | null> {
+  const existing = await db.jobs.get(input.jobId);
+  if (!existing || existing.locked) return null;
+
+  const priceChargedHalalas =
+    input.priceChargedHalalas !== undefined ? input.priceChargedHalalas : existing.price_charged_halalas;
+  const discountHalalas =
+    input.discountHalalas !== undefined ? input.discountHalalas : existing.discount_halalas;
+  const partsCostHalalas =
+    input.partsCostHalalas !== undefined ? input.partsCostHalalas : existing.parts_cost_halalas;
+  const otherCostHalalas =
+    input.otherCostHalalas !== undefined ? input.otherCostHalalas : existing.other_cost_halalas;
+  const serverCostHalalas =
+    input.serverCostHalalas !== undefined ? input.serverCostHalalas : (existing.server_cost_halalas || 0);
+  const serverCostPaidBy =
+    input.serverCostPaidBy !== undefined ? input.serverCostPaidBy : (existing.server_cost_paid_by || 'deduct_first');
+  const paymentMethod =
+    input.paymentMethod !== undefined ? input.paymentMethod : existing.payment_method;
+
+  const finalPrice = Math.max(0, priceChargedHalalas - discountHalalas);
+  const amountPaidHalalas = paymentMethod === 'unpaid' ? 0 : finalPrice;
+
+  const commResult = calculateCommission({
+    priceChargedHalalas,
+    discountHalalas,
+    partsCostHalalas,
+    otherCostHalalas,
+    serverCostHalalas,
+    serverCostPaidBy,
+    amountPaidHalalas,
+    isReturned: existing.status === 'returned',
+    rule: existing.commission_rule_snapshot,
+  });
+
+  const now = new Date().toISOString();
+  const updatedJob: Job = {
+    ...existing,
+    price_charged_halalas: priceChargedHalalas,
+    discount_halalas: discountHalalas,
+    parts_cost_halalas: partsCostHalalas,
+    other_cost_halalas: otherCostHalalas,
+    server_cost_halalas: serverCostHalalas > 0 ? serverCostHalalas : undefined,
+    server_cost_paid_by: serverCostHalalas > 0 ? serverCostPaidBy : undefined,
+    payment_method: paymentMethod,
+    amount_paid_halalas: amountPaidHalalas,
+    commission_amount_halalas: commResult.nominalCommissionHalalas,
+    earned_commission_halalas: commResult.earnedCommissionHalalas,
+    pending_commission_halalas: commResult.pendingCommissionHalalas,
+    shop_share_halalas: commResult.shopShareHalalas,
+    device_brand: input.deviceBrand !== undefined ? input.deviceBrand.trim() : existing.device_brand,
+    device_model: input.deviceModel !== undefined ? input.deviceModel.trim() : existing.device_model,
+    customer_name: input.customerName !== undefined ? input.customerName.trim() : existing.customer_name,
+    customer_phone: input.customerPhone !== undefined ? input.customerPhone.trim() : existing.customer_phone,
+    notes: input.notes !== undefined ? input.notes.trim() : existing.notes,
+    updated_at: now,
+  };
+
+  const auditEntry: AuditLog = {
+    id: `audit-${Date.now()}`,
+    shop_id: existing.shop_id,
+    user_id: input.userId,
+    entity: 'job',
+    entity_id: input.jobId,
+    action: 'update',
+    before_json: existing as unknown as Record<string, unknown>,
+    after_json: updatedJob as unknown as Record<string, unknown>,
+    at: now,
+  };
+
+  await db.transaction('rw', [db.jobs, db.auditLogs], async () => {
+    await db.jobs.put(updatedJob);
+    await db.auditLogs.put(auditEntry);
+  });
+
+  await syncEngine.enqueueChange('jobs', 'update', updatedJob as unknown as Record<string, unknown>);
+  return updatedJob;
 }
 
 export async function deleteJob(jobId: string, userId: string): Promise<Job | null> {

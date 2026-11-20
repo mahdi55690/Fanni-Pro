@@ -85,6 +85,12 @@ export const MonthAnalytics: React.FC = () => {
         const half = Math.round(serverCost / 2);
         totalServerShopHalalas += half;
         totalServerTechHalalas += serverCost - half;
+      } else {
+        // 'deduct_first' (or default): deducted before profit split
+        const percent = j.commission_rule_snapshot?.percent ?? 50;
+        const techShare = Math.round((serverCost * percent) / 100);
+        totalServerTechHalalas += techShare;
+        totalServerShopHalalas += (serverCost - techShare);
       }
     }
 

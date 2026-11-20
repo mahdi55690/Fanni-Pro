@@ -224,5 +224,39 @@ describe('Commission Engine Unit Tests', () => {
       expect(partialJob.earnedCommissionHalalas).toBe(5000);
       expect(partialJob.pendingCommissionHalalas).toBe(5000);
     });
+
+    it('calculates commission percentage after deducting server cost (deduct_first)', () => {
+      // 100 SAR job, 20 SAR server cost, 50% commission
+      const jobDeductFirst50 = calculateCommission({
+        priceChargedHalalas: 10000,
+        serverCostHalalas: 2000,
+        serverCostPaidBy: 'deduct_first',
+        rule: defaultRuleSnapshot,
+      });
+
+      expect(jobDeductFirst50.baseHalalas).toBe(8000); // 80 SAR net after server deduction
+      expect(jobDeductFirst50.nominalCommissionHalalas).toBe(4000); // 40 SAR (50% of 80 SAR)
+      expect(jobDeductFirst50.shopShareHalalas).toBe(4000); // 40 SAR shop share
+      expect(jobDeductFirst50.totalCostsHalalas).toBe(2000); // 20 SAR server cost
+
+      // 100 SAR job, 20 SAR server cost, 40% commission on gross_price rule
+      const gross40RuleSnapshot: CommissionRuleSnapshot = {
+        ...defaultRuleSnapshot,
+        base: 'gross_price',
+        percent: 40,
+      };
+
+      const jobDeductFirst40 = calculateCommission({
+        priceChargedHalalas: 10000,
+        serverCostHalalas: 2000,
+        serverCostPaidBy: 'deduct_first',
+        rule: gross40RuleSnapshot,
+      });
+
+      expect(jobDeductFirst40.baseHalalas).toBe(8000); // Server cost is deducted from base
+      expect(jobDeductFirst40.nominalCommissionHalalas).toBe(3200); // 32 SAR (40% of 80 SAR)
+      expect(jobDeductFirst40.shopShareHalalas).toBe(4800); // 48 SAR (60% of 80 SAR)
+      expect(jobDeductFirst40.totalCostsHalalas).toBe(2000); // 20 SAR server cost
+    });
   });
 });

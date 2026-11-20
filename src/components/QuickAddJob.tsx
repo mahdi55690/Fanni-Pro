@@ -6,7 +6,7 @@ import { createJob } from '../db/jobs';
 import { calculateCommission, snapshotRule } from '../utils/commission';
 import { formatCurrency, sarToHalalas } from '../utils/currency';
 import { getTodayDateString } from '../utils/date';
-import type { PaymentMethod, ServiceType } from '../types';
+import type { PaymentMethod, ServiceType, ServerCostPaidBy } from '../types';
 import {
   Smartphone,
   Plus,
@@ -64,7 +64,7 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const [partsCost, setPartsCost] = useState('0');
   const [otherCost, setOtherCost] = useState('0');
   const [serverCost, setServerCost] = useState('0');
-  const [serverPaidBy, setServerPaidBy] = useState<'shop' | 'technician' | 'split'>('shop');
+  const [serverPaidBy, setServerPaidBy] = useState<ServerCostPaidBy>('deduct_first');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   
   const [customerName, setCustomerName] = useState('');
@@ -536,77 +536,116 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
             )}
 
             {/* Server Credits & Box Cost Calculator */}
-            <div className="pt-2 border-t border-slate-700/50 space-y-2">
+            <div className="pt-2 border-t border-slate-700/50 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
                   <Server className="w-3.5 h-3.5 text-blue-400" />
-                  تكلفة سيرفر / كردت فك (اختياري)
+                  تكلفة سيرفر / كردت فك (قابلة للتعديل)
                 </span>
                 <span className="text-[11px] text-blue-400 font-mono font-bold">
-                  {serverCost !== '0' ? `${serverCost} ر.س` : '0 ر.س'}
+                  {serverCost !== '0' && serverCost !== '' ? `${serverCost} ر.س` : '0 ر.س'}
                 </span>
               </div>
 
-              {/* Quick Server Credit Pills */}
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                {['0', '10', '20', '30', '50'].map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setServerCost(amt)}
-                    className={`py-1 px-2.5 rounded-lg text-[11px] font-mono font-bold transition-all ${
-                      serverCost === amt
-                        ? 'bg-blue-500 text-slate-950 font-black shadow-sm'
-                        : 'bg-slate-900 text-slate-400 hover:bg-slate-750 border border-slate-750'
-                    }`}
-                  >
-                    {amt === '0' ? 'بدون' : `${amt} ر.س`}
-                  </button>
-                ))}
+              {/* Editable Server Cost Input with Currency Badge */}
+              <div className="space-y-1.5">
+                <div className="relative flex items-center">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={serverCost === '0' ? '' : serverCost}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setServerCost(val === '' ? '0' : val);
+                    }}
+                    placeholder="أدخل مبلغ تكلفة السيرفر (مثال: 15، 25، 37)"
+                    className="w-full bg-slate-900 border border-slate-700 focus:border-blue-500 rounded-xl px-4 py-2 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  />
+                  <span className="absolute left-3 text-xs text-slate-400 font-mono pointer-events-none">
+                    ر.س
+                  </span>
+                </div>
+
+                {/* Quick Server Credit Pills */}
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                  {['0', '10', '15', '20', '25', '30', '50', '75', '100'].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setServerCost(amt)}
+                      className={`py-1 px-2.5 rounded-lg text-[11px] font-mono font-bold shrink-0 transition-all ${
+                        serverCost === amt
+                          ? 'bg-blue-500 text-slate-950 font-black shadow-sm'
+                          : 'bg-slate-900 text-slate-400 hover:bg-slate-750 border border-slate-750'
+                      }`}
+                    >
+                      {amt === '0' ? 'بدون' : `${amt} ر.س`}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              {serverCost !== '0' && (
-                <div className="space-y-1.5 pt-1 bg-slate-900/60 p-2.5 rounded-xl border border-blue-500/20">
+              {Number(serverCost) > 0 && (
+                <div className="space-y-2 pt-1 bg-slate-900/60 p-2.5 rounded-xl border border-blue-500/20">
                   <div className="flex items-center justify-between text-[10px]">
-                    <span className="text-slate-400">من يتحمل تكلفة السيرفر؟</span>
-                    <span className="text-blue-300 font-bold">
-                      {serverPaidBy === 'shop' ? 'على المحل 🏢' : serverPaidBy === 'technician' ? 'على الفني 🧑‍🔧' : 'مناصفة 50/50 ⚖️'}
+                    <span className="text-slate-300 font-bold">طريقة احتساب تكلفة السيرفر:</span>
+                    <span className="text-blue-300 font-bold text-[10px]">
+                      {serverPaidBy === 'deduct_first' && 'خصم السيرفر أولاً ثم تطبيق النسبة ✨'}
+                      {serverPaidBy === 'shop' && 'على المحل بالكامل 🏢'}
+                      {serverPaidBy === 'technician' && 'على الفني بالكامل 🧑‍🔧'}
+                      {serverPaidBy === 'split' && 'مناصفة 50/50 ⚖️'}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setServerPaidBy('deduct_first')}
+                      className={`py-2 px-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-0.5 ${
+                        serverPaidBy === 'deduct_first'
+                          ? 'bg-blue-500 text-slate-950 font-black shadow-sm ring-2 ring-blue-400'
+                          : 'bg-slate-850 text-slate-300 border border-slate-700 hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>خصم السيرفر أولاً ✨</span>
+                      <span className="text-[9px] opacity-80">(النسبة من الصافي)</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setServerPaidBy('shop')}
-                      className={`py-1 px-1 rounded-lg text-[10px] font-bold transition-all text-center ${
+                      className={`py-2 px-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-0.5 ${
                         serverPaidBy === 'shop'
-                          ? 'bg-emerald-500 text-slate-950 font-black'
-                          : 'bg-slate-850 text-slate-400 border border-slate-700'
+                          ? 'bg-emerald-500 text-slate-950 font-black shadow-sm ring-2 ring-emerald-400'
+                          : 'bg-slate-850 text-slate-300 border border-slate-700 hover:bg-slate-800'
                       }`}
                     >
-                      على المحل 🏢
+                      <span>على المحل 🏢</span>
+                      <span className="text-[9px] opacity-80">(الفني لا يتأثر)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setServerPaidBy('technician')}
-                      className={`py-1 px-1 rounded-lg text-[10px] font-bold transition-all text-center ${
+                      className={`py-2 px-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-0.5 ${
                         serverPaidBy === 'technician'
-                          ? 'bg-blue-500 text-slate-950 font-black'
-                          : 'bg-slate-850 text-slate-400 border border-slate-700'
+                          ? 'bg-purple-500 text-white font-black shadow-sm ring-2 ring-purple-400'
+                          : 'bg-slate-850 text-slate-300 border border-slate-700 hover:bg-slate-800'
                       }`}
                     >
-                      على الفني 🧑‍🔧
+                      <span>على الفني 🧑‍🔧</span>
+                      <span className="text-[9px] opacity-80">(تُخصم من العمولة)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setServerPaidBy('split')}
-                      className={`py-1 px-1 rounded-lg text-[10px] font-bold transition-all text-center ${
+                      className={`py-2 px-2 rounded-xl text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-0.5 ${
                         serverPaidBy === 'split'
-                          ? 'bg-amber-500 text-slate-950 font-black'
-                          : 'bg-slate-850 text-slate-400 border border-slate-700'
+                          ? 'bg-amber-500 text-slate-950 font-black shadow-sm ring-2 ring-amber-400'
+                          : 'bg-slate-850 text-slate-300 border border-slate-700 hover:bg-slate-800'
                       }`}
                     >
-                      مناصفة ٥٠/٥٠ ⚖️
+                      <span>مناصفة ٥٠/٥٠ ⚖️</span>
+                      <span className="text-[9px] opacity-80">(نصف بنصف)</span>
                     </button>
                   </div>
                 </div>
@@ -713,7 +752,13 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
               <div className="text-[10px] text-blue-300 bg-blue-950/50 border border-blue-500/30 rounded-xl p-2 flex items-center justify-between">
                 <span>تكلفة سيرفر مخصومة: <strong>{formatCurrency(serverHalalas, { numeralSystem: shop?.numeral_system })}</strong></span>
                 <span className="font-bold">
-                  ({serverPaidBy === 'shop' ? 'مخصومة من حصة المحل' : serverPaidBy === 'technician' ? 'مخصومة من عمولة الفني' : 'مناصفة 50/50'})
+                  ({serverPaidBy === 'deduct_first'
+                    ? 'خصم السيرفر أولاً ثم احتساب النسبة'
+                    : serverPaidBy === 'shop'
+                    ? 'مخصومة من حصة المحل'
+                    : serverPaidBy === 'technician'
+                    ? 'مخصومة من عمولة الفني'
+                    : 'مناصفة 50/50'})
                 </span>
               </div>
             )}

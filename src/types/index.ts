@@ -84,6 +84,8 @@ export interface ServiceType {
   created_at?: string;
 }
 
+export type ServerCostPaidBy = 'deduct_first' | 'shop' | 'technician' | 'split';
+
 export interface Job {
   id: string; // UUID
   shop_id: string;
@@ -111,7 +113,7 @@ export interface Job {
   parts_cost_halalas: number;
   other_cost_halalas: number;
   server_cost_halalas?: number; // تكلفة السيرفر والكردت
-  server_cost_paid_by?: 'shop' | 'technician' | 'split'; // من يتحمل تكلفة السيرفر
+  server_cost_paid_by?: ServerCostPaidBy; // طريقة احتساب/تحمل تكلفة السيرفر
   amount_paid_halalas: number;
   payment_method: PaymentMethod;
 
