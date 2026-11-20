@@ -1,6 +1,6 @@
 // App Context & State Provider for Fanni Pro
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { db, DEFAULT_SERVICE_TYPES } from '../db';
+import { db, DEFAULT_SERVICE_TYPES, upgradeToSoftwareServices } from '../db';
 import { syncEngine } from '../services/syncEngine';
 import type { Shop, User, CommissionRule, ServiceType } from '../types';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -20,6 +20,7 @@ interface AppContextType {
   ) => Promise<void>;
   updateShop: (updates: Partial<Shop>) => Promise<void>;
   refreshState: () => Promise<void>;
+  upgradeServices: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -54,6 +55,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       syncEngine.unsubscribeFromRealtime();
     };
   }, [shop?.id]);
+
+  // Automatically upgrade older hardware services to the comprehensive 23 software services
+  useEffect(() => {
+    if (shop?.id && serviceTypes.length > 0) {
+      const hasHardware = serviceTypes.some((s) => s.id === 'srv-screen-replacement' || s.id === 'srv-battery-replacement');
+      if (hasHardware || serviceTypes.length < 15) {
+        upgradeToSoftwareServices(shop.id).catch((err) => console.error('Error upgrading software services:', err));
+      }
+    }
+  }, [shop?.id, serviceTypes]);
 
   const completeOnboarding = async (
     shopData: Partial<Shop>,
@@ -134,6 +145,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await db.shops.update(shop.id, updated);
   };
 
+  const upgradeServices = async () => {
+    if (!shop?.id) return;
+    await upgradeToSoftwareServices(shop.id);
+  };
+
   const refreshState = async () => {
     // dexie useLiveQuery automatically updates reactive state
   };
@@ -150,6 +166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         completeOnboarding,
         updateShop,
         refreshState,
+        upgradeServices,
       }}
     >
       {children}

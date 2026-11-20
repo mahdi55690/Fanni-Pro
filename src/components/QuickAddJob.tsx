@@ -25,6 +25,7 @@ import {
   FileText,
   Check,
   X,
+  Search,
 } from 'lucide-react';
 
 interface QuickAddJobProps {
@@ -71,6 +72,32 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  // Comprehensive Software Services filtering & search
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+
+  const SERVICE_CATEGORIES = [
+    { id: 'all', label: 'الكل' },
+    { id: 'accounts_frp', label: '🛡️ حسابات وحماية' },
+    { id: 'flashing_rom', label: '⚡ تفليش ورومات' },
+    { id: 'network_imei', label: '📶 شبكة وسيريال' },
+    { id: 'ios_repair', label: '🍏 آيفون وريستور' },
+    { id: 'data_recovery', label: '💾 بيانات ونسخ' },
+  ];
+
+  const filteredServices = serviceTypes.filter((srv) => {
+    if (selectedCategory !== 'all' && srv.category && srv.category !== selectedCategory) {
+      return false;
+    }
+    if (serviceSearch.trim()) {
+      const q = serviceSearch.trim().toLowerCase();
+      const matchAr = srv.name_ar.toLowerCase().includes(q);
+      const matchEn = srv.name_en?.toLowerCase().includes(q) || false;
+      return matchAr || matchEn;
+    }
+    return true;
+  });
 
   useEffect(() => {
     if (serviceTypes && serviceTypes.length > 0 && !selectedService) {
@@ -192,33 +219,85 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
         {/* Left Column on Desktop (7 cols): Service selection & Device Details */}
         <div className="md:col-span-7 space-y-4">
-          {/* 1. Service Chips */}
+          {/* 1. Software Service Selection & Search */}
           <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
-            <label className="block text-xs font-bold text-slate-200 flex items-center gap-1.5">
-              <Tag className="w-4 h-4 text-emerald-400" />
-              نوع الخدمة / السوفتوير (الأكثر طلباً أولاً)
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {serviceTypes.map((srv) => {
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-emerald-400" />
+                نوع عملية السوفتوير ({filteredServices.length})
+              </label>
+
+              {/* Quick Search */}
+              <div className="relative w-full sm:w-60">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={serviceSearch}
+                  onChange={(e) => setServiceSearch(e.target.value)}
+                  placeholder="بحث سريع (FRP، روم، آيكلاود...)"
+                  className="w-full bg-slate-900 border border-slate-700/80 rounded-xl py-1.5 ps-8 pe-7 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                />
+                {serviceSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setServiceSearch('')}
+                    className="absolute end-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+              {SERVICE_CATEGORIES.map((cat) => {
+                const isActive = selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`px-3 py-1.5 rounded-xl font-bold shrink-0 transition-all text-[11px] ${
+                      isActive
+                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        : 'bg-slate-900/80 text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-slate-750'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Services Grid (Scrollable for compact ergonomics) */}
+            <div className="max-h-60 sm:max-h-72 overflow-y-auto pr-1 grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {filteredServices.map((srv) => {
                 const isSelected = selectedService?.id === srv.id;
                 return (
                   <button
                     key={srv.id}
                     type="button"
                     onClick={() => handleSelectService(srv)}
-                    className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between ${
+                    className={`p-2.5 rounded-xl border text-right transition-all flex flex-col justify-between ${
                       isSelected
                         ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500'
                         : 'bg-slate-900/80 border-slate-750 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
-                    <span className="font-bold text-xs truncate">{srv.name_ar}</span>
+                    <span className="font-bold text-xs line-clamp-2 leading-tight">{srv.name_ar}</span>
                     <span className="text-[11px] text-emerald-400 font-mono mt-1 font-bold">
                       {formatCurrency(srv.default_price_halalas, { numeralSystem: shop?.numeral_system })}
                     </span>
                   </button>
                 );
               })}
+
+              {filteredServices.length === 0 && (
+                <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                  لا توجد عملية سوفتوير مطابقة لبحثك "{serviceSearch}"
+                </div>
+              )}
             </div>
           </div>
 

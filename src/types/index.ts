@@ -61,11 +61,20 @@ export interface User {
   created_at: string;
 }
 
+export type ServiceCategory =
+  | 'all'
+  | 'accounts_frp'
+  | 'flashing_rom'
+  | 'network_imei'
+  | 'data_recovery'
+  | 'ios_repair';
+
 export interface ServiceType {
   id: string; // UUID
   shop_id: string;
   name_ar: string;
   name_en: string;
+  category?: ServiceCategory;
   default_price_halalas: number;
   default_parts_cost_halalas: number;
   commission_rule_id?: string;

@@ -21,7 +21,11 @@ import {
   Server,
   Zap,
   AlertCircle,
+  Tag,
+  Edit2,
+  Check,
 } from 'lucide-react';
+import { formatCurrency, sarToHalalas } from '../utils/currency';
 import {
   getSupabaseCredentials,
   saveSupabaseCredentials,
@@ -34,7 +38,10 @@ import { syncEngine } from '../services/syncEngine';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 
 export const SettingsView: React.FC = () => {
-  const { shop, currentUser, defaultRule, updateShop } = useApp();
+  const { shop, currentUser, defaultRule, serviceTypes, updateShop, upgradeServices } = useApp();
+  const [servicesFeedback, setServicesFeedback] = useState<string | null>(null);
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [editingPriceSAR, setEditingPriceSAR] = useState<string>('');
 
   const [shopName, setShopName] = useState(shop?.name || '');
   const [ownerWhatsApp, setOwnerWhatsApp] = useState(shop?.owner_whatsapp || '');
@@ -117,6 +124,31 @@ export const SettingsView: React.FC = () => {
       setSyncFeedback('تم فصل الاتصال بالسحابة.');
       setTimeout(() => setSyncFeedback(null), 3000);
     }
+  };
+
+  const handleUpgradeServices = async () => {
+    try {
+      await upgradeServices();
+      setServicesFeedback('تم تحديث قائمة خدمات السوفتوير بنجاح إلى 23 خدمة متخصصة وشاملة!');
+      setTimeout(() => setServicesFeedback(null), 3500);
+    } catch (err) {
+      setServicesFeedback('تعذر تحديث الخدمات: ' + (err as Error).message);
+    }
+  };
+
+  const handleSaveServicePrice = async (serviceId: string) => {
+    const halalas = sarToHalalas(editingPriceSAR);
+    if (halalas > 0) {
+      await db.serviceTypes.update(serviceId, { default_price_halalas: halalas });
+      setEditingServiceId(null);
+      setEditingPriceSAR('');
+      setServicesFeedback('تم تحديث سعر الخدمة الافتراضي بنجاح');
+      setTimeout(() => setServicesFeedback(null), 2500);
+    }
+  };
+
+  const handleToggleServiceActive = async (serviceId: string, currentActive: boolean) => {
+    await db.serviceTypes.update(serviceId, { active: !currentActive });
   };
 
   const handleSaveSettings = async () => {
@@ -693,6 +725,104 @@ export const SettingsView: React.FC = () => {
               جاهز للنشر المباشر على <strong>Cloudflare Pages</strong> (تم إعداد ملفات التوجيه <code>_redirects</code> والأمان <code>_headers</code>).
             </span>
             <span className="font-mono text-[10px] text-slate-500">RLS Protected</span>
+          </div>
+        </div>
+
+        {/* 8. Comprehensive Software Services Catalog (Full Width) */}
+        <div className="md:col-span-2 bg-slate-800/60 border border-slate-700/80 rounded-2xl p-5 md:p-6 space-y-4 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-700/60">
+            <div>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <Tag className="w-4 h-4 text-emerald-400" />
+                دليل عمليات وخدمات السوفتوير المتخصصة ({serviceTypes.length} عملية)
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                تخصيص الأسعار الافتراضية لخدمات الفلاش والتخطي والشبكات والآيفون، مع إمكانية التفعيل والتعطيل
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleUpgradeServices}
+              className="py-2 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 text-xs font-black hover:opacity-95 flex items-center gap-2 shadow-sm self-start sm:self-auto"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              تحديث/استعادة الـ 23 خدمة القياسية
+            </button>
+          </div>
+
+          {servicesFeedback && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{servicesFeedback}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-96 overflow-y-auto pr-1">
+            {serviceTypes.map((srv) => {
+              const isEditing = editingServiceId === srv.id;
+              return (
+                <div
+                  key={srv.id}
+                  className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
+                    srv.active
+                      ? 'bg-slate-900/90 border-slate-750'
+                      : 'bg-slate-900/40 border-slate-800 opacity-60'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-bold text-slate-200 block truncate">
+                      {srv.name_ar}
+                    </span>
+                    <span className="text-[10px] text-slate-400 block truncate">
+                      {srv.name_en}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isEditing ? (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          value={editingPriceSAR}
+                          onChange={(e) => setEditingPriceSAR(e.target.value)}
+                          placeholder="السعر"
+                          className="w-16 bg-slate-950 border border-emerald-500 rounded-lg p-1 text-xs text-white text-center font-mono focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveServicePrice(srv.id)}
+                          className="p-1 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingServiceId(srv.id);
+                          setEditingPriceSAR(String(srv.default_price_halalas / 100));
+                        }}
+                        title="تعديل السعر الافتراضي"
+                        className="flex items-center gap-1 py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-750 text-[11px] font-mono text-emerald-400 font-bold border border-slate-700/80"
+                      >
+                        <span>{formatCurrency(srv.default_price_halalas, { numeralSystem: shop?.numeral_system })}</span>
+                        <Edit2 className="w-3 h-3 text-slate-400" />
+                      </button>
+                    )}
+
+                    <input
+                      type="checkbox"
+                      checked={srv.active}
+                      onChange={() => handleToggleServiceActive(srv.id, srv.active)}
+                      title={srv.active ? 'تعطيل الخدمة' : 'تفعيل الخدمة'}
+                      className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
