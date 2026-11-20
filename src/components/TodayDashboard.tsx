@@ -102,7 +102,8 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     }
 
     const finalPrice = Math.max(0, job.price_charged_halalas - job.discount_halalas);
-    const costs = Math.max(0, job.parts_cost_halalas + job.other_cost_halalas);
+    const serverCost = job.server_cost_halalas || 0;
+    const costs = Math.max(0, job.parts_cost_halalas + job.other_cost_halalas + serverCost);
     const net = Math.max(0, finalPrice - costs);
 
     grossRevenueHalalas += finalPrice;

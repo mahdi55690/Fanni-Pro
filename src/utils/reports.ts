@@ -82,7 +82,7 @@ export async function generateDailyReportData(shop: Shop, date: string): Promise
 
     count++;
     const finalPrice = Math.max(0, job.price_charged_halalas - job.discount_halalas);
-    const costs = Math.max(0, job.parts_cost_halalas + job.other_cost_halalas);
+    const costs = Math.max(0, job.parts_cost_halalas + job.other_cost_halalas + (job.server_cost_halalas || 0));
     const net = Math.max(0, finalPrice - costs);
 
     revenueHalalas += finalPrice;

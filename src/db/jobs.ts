@@ -44,7 +44,7 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     partsCostHalalas = 0,
     otherCostHalalas = 0,
     serverCostHalalas = 0,
-    serverCostPaidBy = 'shop',
+    serverCostPaidBy = 'deduct_first',
     paymentMethod,
     ruleSnapshot,
   } = input;
@@ -266,6 +266,8 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
     discountHalalas: existing.discount_halalas,
     partsCostHalalas: existing.parts_cost_halalas,
     otherCostHalalas: existing.other_cost_halalas,
+    serverCostHalalas: existing.server_cost_halalas || 0,
+    serverCostPaidBy: existing.server_cost_paid_by || 'deduct_first',
     amountPaidHalalas: existing.amount_paid_halalas,
     isReturned: true,
     rule: existing.commission_rule_snapshot,

@@ -1,6 +1,8 @@
 // App Context & State Provider for Fanni Pro
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { db, DEFAULT_SERVICE_TYPES, upgradeToSoftwareServices } from '../db';
+import { loadDemoData } from '../db/demoData';
+import { snapshotRule } from '../utils/commission';
 import { syncEngine } from '../services/syncEngine';
 import type { Shop, User, CommissionRule, ServiceType } from '../types';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -130,8 +132,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     if (loadDemo) {
-      const { loadDemoData } = await import('../db/demoData');
-      const { snapshotRule } = await import('../utils/commission');
       await loadDemoData(shopId, userId, snapshotRule(newRule));
     }
   };

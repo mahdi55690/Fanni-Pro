@@ -384,6 +384,23 @@ export const SettingsView: React.FC = () => {
                 : 'تُحسب العمولة بمجرد اكتمال تذكرة الصيانة حتى لو كان الحساب مؤجلاً.'}
             </p>
           </div>
+
+          {/* Server Deduction Mode Info */}
+          <div className="pt-2 border-t border-slate-700/50">
+            <label className="block text-[11px] text-slate-300 font-semibold mb-1 flex items-center gap-1.5">
+              <Server className="w-3.5 h-3.5 text-blue-400" />
+              طريقة احتساب تكلفة السيرفر والكردت الافتراضية
+            </label>
+            <div className="p-3 bg-blue-950/40 border border-blue-500/30 rounded-xl text-xs space-y-1">
+              <div className="text-blue-300 font-bold flex items-center gap-1">
+                <CheckCircle2 className="w-4 h-4 text-blue-400" />
+                <span>خصم السيرفر أولاً ثم تطبيق النسبة على المتبقي (الافتراضي المعتمد)</span>
+              </div>
+              <p className="text-[10px] text-slate-400 leading-relaxed">
+                يتم خصم رسوم كردت السيرفر من سعر الصيانة أولاً، ثم تقسيم الربح الصافي المتبقي بنسبة الشراكة لحماية أرباح المحل والفني بدون أي تضارب.
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* 3. Regional & Formatting Preferences */}

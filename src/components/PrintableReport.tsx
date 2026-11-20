@@ -31,6 +31,9 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ date }) => {
     [shop?.id, date]
   );
 
+  const serviceTypes = useLiveQuery(() => db.serviceTypes.where('shop_id').equals(shop?.id || '').toArray()) || [];
+  const serviceMap = new Map(serviceTypes.map((s) => [s.id, s.name_ar]));
+
   let totalRevenueHalalas = 0;
   let totalCostsHalalas = 0;
   let totalCommissionHalalas = 0;
@@ -39,7 +42,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ date }) => {
   jobs.forEach((j) => {
     if (j.status !== 'returned') {
       const finalPrice = Math.max(0, j.price_charged_halalas - j.discount_halalas);
-      const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas);
+      const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas + (j.server_cost_halalas || 0));
       totalRevenueHalalas += finalPrice;
       totalCostsHalalas += costs;
       totalCommissionHalalas += j.earned_commission_halalas;
@@ -109,7 +112,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ date }) => {
             <th className="border border-gray-300 p-1.5 text-right">الخدمة</th>
             <th className="border border-gray-300 p-1.5 text-center">الدفع</th>
             <th className="border border-gray-300 p-1.5 text-center">السعر</th>
-            <th className="border border-gray-300 p-1.5 text-center">القطع</th>
+            <th className="border border-gray-300 p-1.5 text-center">القطع والسيرفر</th>
             <th className="border border-gray-300 p-1.5 text-center">عمولة الفني</th>
           </tr>
         </thead>
@@ -118,7 +121,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ date }) => {
             <tr key={j.id} className="border-b border-gray-200">
               <td className="border border-gray-300 p-1.5 text-center font-mono">#{j.daily_number}</td>
               <td className="border border-gray-300 p-1.5">{j.device_brand} {j.device_model}</td>
-              <td className="border border-gray-300 p-1.5">{j.service_type_id}</td>
+              <td className="border border-gray-300 p-1.5">{serviceMap.get(j.service_type_id) || 'صيانة'}</td>
               <td className="border border-gray-300 p-1.5 text-center">
                 {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
               </td>
@@ -126,7 +129,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ date }) => {
                 {formatCurrency(j.price_charged_halalas - j.discount_halalas)}
               </td>
               <td className="border border-gray-300 p-1.5 text-center font-mono">
-                {formatCurrency(j.parts_cost_halalas + j.other_cost_halalas)}
+                {formatCurrency(j.parts_cost_halalas + j.other_cost_halalas + (j.server_cost_halalas || 0))}
               </td>
               <td className="border border-gray-300 p-1.5 text-center font-mono font-bold text-emerald-700">
                 {formatCurrency(j.earned_commission_halalas)}

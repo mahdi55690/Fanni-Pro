@@ -84,7 +84,8 @@ export const StatementView: React.FC = () => {
       'نوع الخدمة': serviceMap.get(j.service_type_id) || 'صيانة',
       'طريقة الدفع': j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل',
       'السعر (ر.س)': halalasToSar(j.price_charged_halalas - j.discount_halalas),
-      'التكلفة والقطع (ر.س)': halalasToSar(j.parts_cost_halalas + j.other_cost_halalas),
+      'تكلفة السيرفر (ر.س)': halalasToSar(j.server_cost_halalas || 0),
+      'التكلفة الإجمالية (ر.س)': halalasToSar(j.parts_cost_halalas + j.other_cost_halalas + (j.server_cost_halalas || 0)),
       'عمولة الفني (ر.س)': halalasToSar(j.earned_commission_halalas),
       'حصة المحل (ر.س)': halalasToSar(j.shop_share_halalas),
       'الحالة': j.status === 'returned' ? 'مسترجع' : 'مكتمل',
@@ -307,7 +308,12 @@ export const StatementView: React.FC = () => {
                       {formatCurrency(j.price_charged_halalas - j.discount_halalas, { numeralSystem: shop?.numeral_system })}
                     </td>
                     <td className="py-2.5 px-3 text-left font-mono text-slate-400">
-                      {formatCurrency(j.parts_cost_halalas + j.other_cost_halalas, { numeralSystem: shop?.numeral_system })}
+                      <div>{formatCurrency(j.parts_cost_halalas + j.other_cost_halalas + (j.server_cost_halalas || 0), { numeralSystem: shop?.numeral_system })}</div>
+                      {(j.server_cost_halalas || 0) > 0 && (
+                        <div className="text-[9px] text-blue-400 font-sans">
+                          سيرفر: {formatCurrency(j.server_cost_halalas || 0, { numeralSystem: shop?.numeral_system })}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-left font-mono font-bold text-emerald-400">
                       +{formatCurrency(j.earned_commission_halalas, { numeralSystem: shop?.numeral_system })}
