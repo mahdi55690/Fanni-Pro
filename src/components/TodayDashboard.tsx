@@ -19,6 +19,7 @@ import {
   Sparkles,
   Calendar,
   Layers,
+  MessageCircle,
 } from 'lucide-react';
 
 interface TodayDashboardProps {
@@ -136,6 +137,35 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
       await deleteJob(jobId, currentUser.id);
       setActiveJobAction(null);
     }
+  };
+
+  const handleNotifyCustomerReady = (job: Job) => {
+    const srvName = serviceNameMap.get(job.service_type_id) || 'صيانة السوفتوير';
+    const finalAmount = job.price_charged_halalas - job.discount_halalas;
+    const amountDue = formatCurrency(finalAmount, { numeralSystem: 'western', showSymbol: false });
+    const shopName = shop?.name || 'مركز الصيانة';
+    const custGreeting = job.customer_name ? ` أ. ${job.customer_name}` : '';
+
+    const text = `السلام عليكم ورحمة الله${custGreeting}،\nيسعدنا إبلاغك بجاهزية جهازك (${job.device_brand} ${job.device_model}) بعد إتمام عملية (${srvName}) بنجاح في ${shopName} ✅.\n\nالمبلغ المطلوب: ${amountDue} ر.س\nنسعد بزيارتك لاستلام الجهاز.`;
+
+    let phone = (job.customer_phone || '').replace(/\D/g, '');
+    if (phone.startsWith('05')) {
+      phone = '966' + phone.substring(1);
+    } else if (phone.startsWith('5')) {
+      phone = '966' + phone;
+    }
+
+    if (!phone) {
+      const entered = window.prompt('يرجى إدخال رقم واتساب العميل لإرسال إشعار الجاهزية (مثال: 05XXXXXXXX):');
+      if (!entered) return;
+      let p = entered.replace(/\D/g, '');
+      if (p.startsWith('05')) p = '966' + p.substring(1);
+      else if (p.startsWith('5')) p = '966' + p;
+      phone = p;
+    }
+
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
   };
 
   const serviceNameMap = new Map<string, string>();
@@ -383,6 +413,17 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         <td className="py-3 px-3 text-center">
                           {!job.locked && (
                             <div className="flex items-center justify-center gap-2">
+                              {!isReturned && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleNotifyCustomerReady(job)}
+                                  title="إرسال إشعار جاهزية الجهاز للعميل عبر واتساب"
+                                  className="text-emerald-400 hover:text-emerald-300 p-1 flex items-center gap-1 text-[11px] font-bold"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>واتساب</span>
+                                </button>
+                              )}
                               {isUnpaid && !isReturned && (
                                 <button
                                   type="button"
@@ -497,6 +538,16 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
                       {!job.locked && (
                         <div className="flex items-center gap-2">
+                          {!isReturned && (
+                            <button
+                              type="button"
+                              onClick={() => handleNotifyCustomerReady(job)}
+                              className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>واتساب</span>
+                            </button>
+                          )}
                           {isUnpaid && !isReturned && (
                             <button
                               type="button"

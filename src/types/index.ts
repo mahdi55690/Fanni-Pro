@@ -110,6 +110,8 @@ export interface Job {
   discount_halalas: number;
   parts_cost_halalas: number;
   other_cost_halalas: number;
+  server_cost_halalas?: number; // تكلفة السيرفر والكردت
+  server_cost_paid_by?: 'shop' | 'technician' | 'split'; // من يتحمل تكلفة السيرفر
   amount_paid_halalas: number;
   payment_method: PaymentMethod;
 

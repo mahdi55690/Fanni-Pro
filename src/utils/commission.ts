@@ -8,6 +8,8 @@ export interface CommissionCalculationInput {
   discountHalalas?: number;
   partsCostHalalas?: number;
   otherCostHalalas?: number;
+  serverCostHalalas?: number;
+  serverCostPaidBy?: 'shop' | 'technician' | 'split';
   amountPaidHalalas?: number;
   isReturned?: boolean;
   rule: CommissionRuleSnapshot;
@@ -89,6 +91,8 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
     discountHalalas = 0,
     partsCostHalalas = 0,
     otherCostHalalas = 0,
+    serverCostHalalas = 0,
+    serverCostPaidBy = 'shop',
     amountPaidHalalas,
     isReturned = false,
     rule,
@@ -96,8 +100,25 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
   } = input;
 
   const finalPriceHalalas = Math.max(0, priceChargedHalalas - discountHalalas);
-  const totalCostsHalalas = Math.max(0, partsCostHalalas + otherCostHalalas);
-  const netProfitHalalas = Math.max(0, finalPriceHalalas - totalCostsHalalas);
+
+  let effectiveShopCosts = partsCostHalalas + otherCostHalalas;
+  let techCostDeduction = 0;
+
+  if (serverCostHalalas > 0) {
+    if (serverCostPaidBy === 'technician') {
+      techCostDeduction = serverCostHalalas;
+    } else if (serverCostPaidBy === 'split') {
+      const half = Math.round(serverCostHalalas / 2);
+      techCostDeduction = half;
+      effectiveShopCosts += (serverCostHalalas - half);
+    } else {
+      // 'shop'
+      effectiveShopCosts += serverCostHalalas;
+    }
+  }
+
+  const totalCostsHalalas = effectiveShopCosts + techCostDeduction;
+  const netProfitHalalas = Math.max(0, finalPriceHalalas - effectiveShopCosts);
 
   // 1. Determine base according to rule.base
   let baseHalalas = 0;
@@ -122,6 +143,11 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
   } else {
     // 'percentage' (default)
     nominalCommissionHalalas = Math.round((baseHalalas * rule.percent) / 100);
+  }
+
+  // Deduct technician's share of server cost if paid by tech
+  if (techCostDeduction > 0) {
+    nominalCommissionHalalas = Math.max(0, nominalCommissionHalalas - techCostDeduction);
   }
 
   // Apply min / max clamps if defined

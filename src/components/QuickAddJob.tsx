@@ -26,6 +26,8 @@ import {
   Check,
   X,
   Search,
+  Zap,
+  Server,
 } from 'lucide-react';
 
 interface QuickAddJobProps {
@@ -61,6 +63,8 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const [discount, setDiscount] = useState('0');
   const [partsCost, setPartsCost] = useState('0');
   const [otherCost, setOtherCost] = useState('0');
+  const [serverCost, setServerCost] = useState('0');
+  const [serverPaidBy, setServerPaidBy] = useState<'shop' | 'technician' | 'split'>('shop');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   
   const [customerName, setCustomerName] = useState('');
@@ -122,10 +126,29 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
     }
   };
 
+  const QUICK_PRESETS = [
+    { label: '⚡ FRP سامسونج', brand: 'Samsung', srvId: 'srv-frp-bypass', price: '100' },
+    { label: '🍏 فلاش آيفون', brand: 'Apple', srvId: 'srv-stock-flashing', price: '80' },
+    { label: '🔑 حساب شاومي', brand: 'Xiaomi', srvId: 'srv-mi-account', price: '120' },
+    { label: '💬 نقل واتساب', brand: 'Samsung', srvId: 'srv-full-data-transfer', price: '70' },
+    { label: '🛡️ تخطي آيكلاود', brand: 'Apple', srvId: 'srv-icloud-bypass', price: '150' },
+    { label: '📶 فك شفرة دولي', brand: 'Samsung', srvId: 'srv-carrier-unlock', price: '120' },
+  ];
+
+  const handleApplyPreset = (preset: typeof QUICK_PRESETS[0]) => {
+    setDeviceBrand(preset.brand);
+    const target = serviceTypes.find((s) => s.id === preset.srvId) || serviceTypes.find((s) => s.name_ar.includes(preset.label.slice(2).trim()));
+    if (target) {
+      handleSelectService(target);
+    }
+    setPriceCharged(preset.price);
+  };
+
   const priceHalalas = sarToHalalas(priceCharged);
   const discountHalalas = sarToHalalas(discount);
   const partsHalalas = sarToHalalas(partsCost);
   const otherHalalas = sarToHalalas(otherCost);
+  const serverHalalas = sarToHalalas(serverCost);
   const amountPaidHalalas = paymentMethod === 'unpaid' ? 0 : Math.max(0, priceHalalas - discountHalalas);
 
   const activeRuleSnapshot = defaultRule ? snapshotRule(defaultRule) : {
@@ -142,6 +165,8 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
     discountHalalas,
     partsCostHalalas: partsHalalas,
     otherCostHalalas: otherHalalas,
+    serverCostHalalas: serverHalalas,
+    serverCostPaidBy: serverPaidBy,
     amountPaidHalalas,
     isReturned: false,
     rule: activeRuleSnapshot,
@@ -172,6 +197,8 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
         discountHalalas,
         partsCostHalalas: partsHalalas,
         otherCostHalalas: otherHalalas,
+        serverCostHalalas: serverHalalas,
+        serverCostPaidBy: serverPaidBy,
         paymentMethod,
         ruleSnapshot: activeRuleSnapshot,
       });
@@ -195,7 +222,7 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   return (
     <div className="bg-slate-900 text-slate-100 flex flex-col w-full max-w-5xl mx-auto select-none">
       {/* Top Header */}
-      <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl flex items-center justify-between mb-4 shadow-sm">
+      <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl flex items-center justify-between mb-3 shadow-sm">
         <div>
           <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
             <Plus className="w-5 h-5 text-emerald-400 stroke-[3]" />
@@ -213,6 +240,27 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
             إغلاق
           </button>
         )}
+      </div>
+
+      {/* ⭐ Quick Presets Bar (بنقرة واحدة لتسجيل أسرع) */}
+      <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar shadow-sm">
+        <span className="text-xs font-bold text-amber-400 shrink-0 flex items-center gap-1">
+          <Zap className="w-3.5 h-3.5 fill-amber-400" />
+          عمليات سريعة:
+        </span>
+        <div className="flex gap-2 flex-nowrap">
+          {QUICK_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => handleApplyPreset(preset)}
+              className="py-1.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-750 hover:border-amber-400/50 text-slate-200 text-xs font-bold shrink-0 transition-all active:scale-95 flex items-center gap-1.5 shadow-sm"
+            >
+              <span>{preset.label}</span>
+              <span className="text-emerald-400 font-mono text-[11px] font-black">{preset.price} ر.س</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Main 2-Column Responsive Layout on Desktop (md:grid-cols-12) */}
@@ -486,6 +534,84 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
                 </div>
               </div>
             )}
+
+            {/* Server Credits & Box Cost Calculator */}
+            <div className="pt-2 border-t border-slate-700/50 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                  <Server className="w-3.5 h-3.5 text-blue-400" />
+                  تكلفة سيرفر / كردت فك (اختياري)
+                </span>
+                <span className="text-[11px] text-blue-400 font-mono font-bold">
+                  {serverCost !== '0' ? `${serverCost} ر.س` : '0 ر.س'}
+                </span>
+              </div>
+
+              {/* Quick Server Credit Pills */}
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                {['0', '10', '20', '30', '50'].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setServerCost(amt)}
+                    className={`py-1 px-2.5 rounded-lg text-[11px] font-mono font-bold transition-all ${
+                      serverCost === amt
+                        ? 'bg-blue-500 text-slate-950 font-black shadow-sm'
+                        : 'bg-slate-900 text-slate-400 hover:bg-slate-750 border border-slate-750'
+                    }`}
+                  >
+                    {amt === '0' ? 'بدون' : `${amt} ر.س`}
+                  </button>
+                ))}
+              </div>
+
+              {serverCost !== '0' && (
+                <div className="space-y-1.5 pt-1 bg-slate-900/60 p-2.5 rounded-xl border border-blue-500/20">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400">من يتحمل تكلفة السيرفر؟</span>
+                    <span className="text-blue-300 font-bold">
+                      {serverPaidBy === 'shop' ? 'على المحل 🏢' : serverPaidBy === 'technician' ? 'على الفني 🧑‍🔧' : 'مناصفة 50/50 ⚖️'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setServerPaidBy('shop')}
+                      className={`py-1 px-1 rounded-lg text-[10px] font-bold transition-all text-center ${
+                        serverPaidBy === 'shop'
+                          ? 'bg-emerald-500 text-slate-950 font-black'
+                          : 'bg-slate-850 text-slate-400 border border-slate-700'
+                      }`}
+                    >
+                      على المحل 🏢
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setServerPaidBy('technician')}
+                      className={`py-1 px-1 rounded-lg text-[10px] font-bold transition-all text-center ${
+                        serverPaidBy === 'technician'
+                          ? 'bg-blue-500 text-slate-950 font-black'
+                          : 'bg-slate-850 text-slate-400 border border-slate-700'
+                      }`}
+                    >
+                      على الفني 🧑‍🔧
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setServerPaidBy('split')}
+                      className={`py-1 px-1 rounded-lg text-[10px] font-bold transition-all text-center ${
+                        serverPaidBy === 'split'
+                          ? 'bg-amber-500 text-slate-950 font-black'
+                          : 'bg-slate-850 text-slate-400 border border-slate-700'
+                      }`}
+                    >
+                      مناصفة ٥٠/٥٠ ⚖️
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Payment Method Switcher */}
@@ -582,6 +708,15 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
                 </span>
               </div>
             </div>
+
+            {serverHalalas > 0 && (
+              <div className="text-[10px] text-blue-300 bg-blue-950/50 border border-blue-500/30 rounded-xl p-2 flex items-center justify-between">
+                <span>تكلفة سيرفر مخصومة: <strong>{formatCurrency(serverHalalas, { numeralSystem: shop?.numeral_system })}</strong></span>
+                <span className="font-bold">
+                  ({serverPaidBy === 'shop' ? 'مخصومة من حصة المحل' : serverPaidBy === 'technician' ? 'مخصومة من عمولة الفني' : 'مناصفة 50/50'})
+                </span>
+              </div>
+            )}
           </div>
 
           {error && <p className="text-xs text-rose-400 text-center font-bold">{error}</p>}

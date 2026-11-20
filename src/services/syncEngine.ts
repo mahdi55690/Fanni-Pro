@@ -24,9 +24,17 @@ class SyncEngine {
   private error: string | null = null;
   private realtimeChannel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null = null;
 
+  private lastTimestamp = 0;
+
   constructor() {
     this.lastSyncAt = typeof window !== 'undefined' ? localStorage.getItem('fanni_last_sync_at') : null;
     this.setupNetworkListeners();
+  }
+
+  private getNextTimestamp(): number {
+    const now = Date.now();
+    this.lastTimestamp = now > this.lastTimestamp ? now : this.lastTimestamp + 1;
+    return this.lastTimestamp;
   }
 
   private setupNetworkListeners() {
@@ -93,12 +101,13 @@ class SyncEngine {
     action: 'insert' | 'update' | 'delete',
     payload: Record<string, unknown>
   ): Promise<void> {
+    const ts = this.getNextTimestamp();
     const queueItem: SyncQueueItem = {
-      id: `sync-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      id: `sync-${ts}-${Math.random().toString(36).substring(2, 7)}`,
       table,
       action,
       payload,
-      clientTimestamp: Date.now(),
+      clientTimestamp: ts,
       status: 'pending',
       attempts: 0,
     };

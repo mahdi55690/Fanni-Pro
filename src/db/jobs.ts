@@ -21,6 +21,8 @@ export interface CreateJobInput {
   discountHalalas?: number;
   partsCostHalalas?: number;
   otherCostHalalas?: number;
+  serverCostHalalas?: number;
+  serverCostPaidBy?: 'shop' | 'technician' | 'split';
   paymentMethod: PaymentMethod;
   ruleSnapshot: CommissionRuleSnapshot;
 }
@@ -41,6 +43,8 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     discountHalalas = 0,
     partsCostHalalas = 0,
     otherCostHalalas = 0,
+    serverCostHalalas = 0,
+    serverCostPaidBy = 'shop',
     paymentMethod,
     ruleSnapshot,
   } = input;
@@ -54,6 +58,8 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     discountHalalas,
     partsCostHalalas,
     otherCostHalalas,
+    serverCostHalalas,
+    serverCostPaidBy,
     amountPaidHalalas,
     isReturned: false,
     rule: ruleSnapshot,
@@ -91,6 +97,8 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     discount_halalas: discountHalalas,
     parts_cost_halalas: partsCostHalalas,
     other_cost_halalas: otherCostHalalas,
+    server_cost_halalas: serverCostHalalas > 0 ? serverCostHalalas : undefined,
+    server_cost_paid_by: serverCostHalalas > 0 ? serverCostPaidBy : undefined,
     amount_paid_halalas: amountPaidHalalas,
     payment_method: paymentMethod,
     status: 'done',

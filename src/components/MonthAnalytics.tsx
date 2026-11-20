@@ -17,6 +17,9 @@ import {
   PieChart,
   Sparkles,
   Calendar,
+  Server,
+  Smartphone,
+  Cpu,
 } from 'lucide-react';
 
 export const MonthAnalytics: React.FC = () => {
@@ -49,7 +52,13 @@ export const MonthAnalytics: React.FC = () => {
   let totalCommissionHalalas = 0;
   let totalShopShareHalalas = 0;
 
+  let totalServerCostHalalas = 0;
+  let totalServerShopHalalas = 0;
+  let totalServerTechHalalas = 0;
+  let serverJobsCount = 0;
+
   const serviceBreakdown = new Map<string, { count: number; revenueHalalas: number }>();
+  const brandBreakdown = new Map<string, { count: number; revenueHalalas: number }>();
 
   jobs.forEach((j) => {
     if (j.status === 'returned') return;
@@ -63,6 +72,27 @@ export const MonthAnalytics: React.FC = () => {
     totalNetHalalas += net;
     totalCommissionHalalas += j.earned_commission_halalas;
     totalShopShareHalalas += j.shop_share_halalas;
+
+    const serverCost = j.server_cost_halalas || 0;
+    if (serverCost > 0) {
+      serverJobsCount += 1;
+      totalServerCostHalalas += serverCost;
+      if (j.server_cost_paid_by === 'shop') {
+        totalServerShopHalalas += serverCost;
+      } else if (j.server_cost_paid_by === 'technician') {
+        totalServerTechHalalas += serverCost;
+      } else if (j.server_cost_paid_by === 'split') {
+        const half = Math.round(serverCost / 2);
+        totalServerShopHalalas += half;
+        totalServerTechHalalas += serverCost - half;
+      }
+    }
+
+    const brand = (j.device_brand || 'أخرى').trim();
+    const bData = brandBreakdown.get(brand) || { count: 0, revenueHalalas: 0 };
+    bData.count += 1;
+    bData.revenueHalalas += finalPrice;
+    brandBreakdown.set(brand, bData);
 
     const dayNum = j.date.split('-')[2];
     const prev = dailyMap.get(dayNum) || {
@@ -91,6 +121,12 @@ export const MonthAnalytics: React.FC = () => {
   const sortedServices = Array.from(serviceBreakdown.entries())
     .sort((a, b) => b[1].revenueHalalas - a[1].revenueHalalas)
     .slice(0, 6);
+
+  const totalCompletedJobs = jobs.filter((j) => j.status !== 'returned').length;
+  const sortedBrands = Array.from(brandBreakdown.entries())
+    .sort((a, b) => b[1].count - a[1].count)
+    .slice(0, 6);
+  const avgTicketHalalas = totalCompletedJobs > 0 ? Math.round(totalGrossHalalas / totalCompletedJobs) : 0;
 
   return (
     <div className="flex-1 flex flex-col bg-slate-900 text-slate-100 w-full max-w-6xl mx-auto select-none">
@@ -243,6 +279,118 @@ export const MonthAnalytics: React.FC = () => {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Software Operations Intelligence (Brand Market Share & Server Credits) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mt-4">
+        {/* Brand Market Share (6 cols) */}
+        <div className="md:col-span-6 bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-700/60">
+            <h2 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-sky-400" />
+              توزيع طلبات السوفتوير حسب الشركات المصنعة
+            </h2>
+            <span className="text-[10px] text-slate-400">حصة الأجهزة</span>
+          </div>
+
+          {sortedBrands.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">لا توجد أجهزة مسجلة لهذا الشهر</p>
+          ) : (
+            <div className="space-y-3 pt-1">
+              {sortedBrands.map(([brand, data]) => {
+                const percentage = totalCompletedJobs > 0 ? Math.round((data.count / totalCompletedJobs) * 100) : 0;
+                return (
+                  <div key={brand} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-1.5 font-bold text-slate-200">
+                        <span>{brand}</span>
+                        <span className="text-[10px] text-slate-400 font-normal">({data.count} جهاز)</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-emerald-400 font-semibold text-[11px]">
+                          {formatCurrency(data.revenueHalalas, { numeralSystem: shop?.numeral_system })}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold text-sky-400 w-9 text-left">
+                          {percentage}%
+                        </span>
+                      </div>
+                    </div>
+                    {/* Visual Progress Bar */}
+                    <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-750">
+                      <div
+                        className="bg-gradient-to-r from-sky-500 to-emerald-400 h-2 rounded-full transition-all duration-300"
+                        style={{ width: `${Math.max(4, percentage)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Server Credits & Box Cost Intelligence (6 cols) */}
+        <div className="md:col-span-6 bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+          <div>
+            <div className="flex items-center justify-between pb-2 border-b border-slate-700/60">
+              <h2 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <Server className="w-4 h-4 text-amber-400" />
+                تكاليف السيرفرات والبكسات وكردت الفك
+              </h2>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-bold">
+                {serverJobsCount} عمليات بكردت
+              </span>
+            </div>
+
+            {/* Total Server KPI */}
+            <div className="grid grid-cols-3 gap-2 my-3">
+              <div className="bg-slate-900/80 border border-slate-750 rounded-xl p-3 text-center">
+                <span className="block text-[10px] text-slate-400 mb-1">إجمالي الكردت</span>
+                <span className="text-sm font-black font-mono text-amber-300">
+                  {formatCurrency(totalServerCostHalalas, { numeralSystem: shop?.numeral_system })}
+                </span>
+              </div>
+              <div className="bg-slate-900/80 border border-slate-750 rounded-xl p-3 text-center">
+                <span className="block text-[10px] text-slate-400 mb-1">تحمّله المحل</span>
+                <span className="text-sm font-black font-mono text-slate-200">
+                  {formatCurrency(totalServerShopHalalas, { numeralSystem: shop?.numeral_system })}
+                </span>
+              </div>
+              <div className="bg-slate-900/80 border border-slate-750 rounded-xl p-3 text-center">
+                <span className="block text-[10px] text-slate-400 mb-1">تحمّله الفني</span>
+                <span className="text-sm font-black font-mono text-emerald-400">
+                  {formatCurrency(totalServerTechHalalas, { numeralSystem: shop?.numeral_system })}
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-slate-900/50 border border-slate-750/70 rounded-xl p-3 text-[11px] text-slate-300 space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">متوسط سعر عملية الصيانة (Ticket):</span>
+                <span className="font-mono font-bold text-white">
+                  {formatCurrency(avgTicketHalalas, { numeralSystem: shop?.numeral_system })}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">نسبة تكلفة السيرفرات من الإيراد:</span>
+                <span className="font-mono font-bold text-amber-400">
+                  {totalGrossHalalas > 0 ? ((totalServerCostHalalas / totalGrossHalalas) * 100).toFixed(1) : 0}%
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">صافي ربحية السوفتوير (Margin):</span>
+                <span className="font-mono font-bold text-emerald-400">
+                  {totalGrossHalalas > 0 ? (((totalGrossHalalas - totalCostsHalalas - totalServerCostHalalas) / totalGrossHalalas) * 100).toFixed(1) : 100}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 text-[10px] text-slate-400 flex items-center gap-1.5 border-t border-slate-700/40">
+            <Cpu className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span>يتم احتساب رسوم السيرفرات والفك تلقائياً لضمان دقة المحاسبة ومنع أي تداخل.</span>
+          </div>
         </div>
       </div>
     </div>
