@@ -324,6 +324,8 @@ export async function settleUnpaidJob(
     discountHalalas: existing.discount_halalas,
     partsCostHalalas: existing.parts_cost_halalas,
     otherCostHalalas: existing.other_cost_halalas,
+    serverCostHalalas: existing.server_cost_halalas || 0,
+    serverCostPaidBy: existing.server_cost_paid_by || 'deduct_first',
     amountPaidHalalas: finalPrice,
     isReturned: false,
     rule: existing.commission_rule_snapshot,

@@ -193,7 +193,7 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
   }
 
   // 4. Calculate shop share
-  const shopShareHalalas = netProfitHalalas - nominalCommissionHalalas;
+  const shopShareHalalas = Math.max(0, netProfitHalalas - nominalCommissionHalalas);
 
   // 5. Handle returns / cancellations
   if (isReturned) {

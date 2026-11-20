@@ -173,7 +173,11 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   });
 
   const handleSave = async (repeat = false) => {
-    if (!shop || !currentUser || !selectedService) return;
+    if (!shop || !currentUser) return;
+    if (!selectedService) {
+      setError('يرجى اختيار نوع الخدمة أو السوفتوير أولاً');
+      return;
+    }
     if (priceHalalas <= 0) {
       setError('يرجى تحديد سعر العمل');
       return;

@@ -155,9 +155,9 @@ class SyncEngine {
 
     try {
       const pendingItems = await db.syncQueue
-        .where('status')
-        .equals('pending')
-        .sortBy('clientTimestamp');
+        .filter((item) => item.status === 'pending' || (item.status === 'failed' && item.attempts < 5))
+        .toArray();
+      pendingItems.sort((a, b) => a.clientTimestamp - b.clientTimestamp);
 
       for (const item of pendingItems) {
         try {

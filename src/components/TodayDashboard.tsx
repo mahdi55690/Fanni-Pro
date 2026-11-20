@@ -81,6 +81,16 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     [shop?.id, selectedDate]
   ) || [];
 
+  const advances = useLiveQuery(
+    () =>
+      db.advances
+        .where('shop_id')
+        .equals(shop?.id || '')
+        .filter((a) => a.date === selectedDate)
+        .toArray(),
+    [shop?.id, selectedDate]
+  ) || [];
+
   // Compute live KPIs for this day
   let grossRevenueHalalas = 0;
   let totalCostsHalalas = 0;
@@ -128,7 +138,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     .filter((e) => e.paid_by === 'shop')
     .reduce((sum, e) => sum + e.amount_halalas, 0);
 
-  const expectedCashHalalas = Math.max(0, cashTotalHalalas - cashExpensesHalalas);
+  const cashAdvancesHalalas = advances.reduce((sum, a) => sum + a.amount_halalas, 0);
+
+  const expectedCashHalalas = Math.max(0, cashTotalHalalas - cashExpensesHalalas - cashAdvancesHalalas);
 
   const handleReturnConfirm = async () => {
     if (!showReturnModal || !currentUser) return;
@@ -449,57 +461,64 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           {formatTime(job.created_at)}
                         </td>
                         <td className="py-3 px-3 text-center">
-                          {!job.locked && (
-                            <div className="flex items-center justify-center gap-2">
-                              {!isReturned && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleNotifyCustomerReady(job)}
-                                  title="إرسال إشعار جاهزية الجهاز للعميل عبر واتساب"
-                                  className="text-emerald-400 hover:text-emerald-300 p-1 flex items-center gap-1 text-[11px] font-bold"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  <span>واتساب</span>
-                                </button>
-                              )}
-                              {!isReturned && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEdit(job)}
-                                  title="تعديل تفاصيل العملية وتكلفة السيرفر"
-                                  className="text-blue-400 hover:text-blue-300 p-1 flex items-center gap-1 text-[11px] font-bold"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                  <span>تعديل</span>
-                                </button>
-                              )}
-                              {isUnpaid && !isReturned && (
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveJobAction(job.id)}
-                                  className="text-amber-400 hover:underline font-bold text-[11px]"
-                                >
-                                  تسديد
-                                </button>
-                              )}
-                              {!isReturned && (
-                                <button
-                                  type="button"
-                                  onClick={() => setShowReturnModal(job)}
-                                  className="text-rose-400 hover:underline text-[11px]"
-                                >
-                                  استرجاع
-                                </button>
-                              )}
+                          <div className="flex items-center justify-center gap-2">
+                            {!isReturned && (
                               <button
                                 type="button"
-                                onClick={() => handleDelete(job.id)}
-                                className="text-slate-500 hover:text-rose-400 p-1"
+                                onClick={() => handleNotifyCustomerReady(job)}
+                                title="إرسال إشعار جاهزية الجهاز للعميل عبر واتساب"
+                                className="text-emerald-400 hover:text-emerald-300 p-1 flex items-center gap-1 text-[11px] font-bold"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>واتساب</span>
                               </button>
-                            </div>
-                          )}
+                            )}
+                            {!job.locked ? (
+                              <>
+                                {!isReturned && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEdit(job)}
+                                    title="تعديل تفاصيل العملية وتكلفة السيرفر"
+                                    className="text-blue-400 hover:text-blue-300 p-1 flex items-center gap-1 text-[11px] font-bold"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span>تعديل</span>
+                                  </button>
+                                )}
+                                {isUnpaid && !isReturned && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveJobAction(job.id)}
+                                    className="text-amber-400 hover:underline font-bold text-[11px]"
+                                  >
+                                    تسديد
+                                  </button>
+                                )}
+                                {!isReturned && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowReturnModal(job)}
+                                    className="text-rose-400 hover:underline text-[11px]"
+                                  >
+                                    استرجاع
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(job.id)}
+                                  className="text-slate-500 hover:text-rose-400 p-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            ) : (
+                              <span title="مقفلة بعد الإقفال اليومي" className="text-slate-500 flex items-center gap-1 text-[10px]">
+                                <Lock className="w-3 h-3" />
+                                <span>مقفلة</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -585,55 +604,62 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         </span>
                       </div>
 
-                      {!job.locked && (
-                        <div className="flex items-center gap-2">
-                          {!isReturned && (
-                            <button
-                              type="button"
-                              onClick={() => handleNotifyCustomerReady(job)}
-                              className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>واتساب</span>
-                            </button>
-                          )}
-                          {!isReturned && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(job)}
-                              className="text-blue-400 hover:text-blue-300 font-bold flex items-center gap-1"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                              <span>تعديل</span>
-                            </button>
-                          )}
-                          {isUnpaid && !isReturned && (
-                            <button
-                              type="button"
-                              onClick={() => setActiveJobAction(job.id)}
-                              className="text-amber-400 hover:underline font-bold"
-                            >
-                              تسديد الآجل
-                            </button>
-                          )}
-                          {!isReturned && (
-                            <button
-                              type="button"
-                              onClick={() => setShowReturnModal(job)}
-                              className="text-rose-400 hover:underline"
-                            >
-                              استرجاع
-                            </button>
-                          )}
+                      <div className="flex items-center gap-2">
+                        {!isReturned && (
                           <button
                             type="button"
-                            onClick={() => handleDelete(job.id)}
-                            className="text-slate-500 hover:text-rose-400"
+                            onClick={() => handleNotifyCustomerReady(job)}
+                            className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>واتساب</span>
                           </button>
-                        </div>
-                      )}
+                        )}
+                        {!job.locked ? (
+                          <>
+                            {!isReturned && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(job)}
+                                className="text-blue-400 hover:text-blue-300 font-bold flex items-center gap-1"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>تعديل</span>
+                              </button>
+                            )}
+                            {isUnpaid && !isReturned && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveJobAction(job.id)}
+                                className="text-amber-400 hover:underline font-bold"
+                              >
+                                تسديد الآجل
+                              </button>
+                            )}
+                            {!isReturned && (
+                              <button
+                                type="button"
+                                onClick={() => setShowReturnModal(job)}
+                                className="text-rose-400 hover:underline"
+                              >
+                                استرجاع
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(job.id)}
+                              className="text-slate-500 hover:text-rose-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <span title="مقفلة بعد الإقفال اليومي" className="text-slate-500 flex items-center gap-1 text-[10px]">
+                            <Lock className="w-3 h-3" />
+                            <span>مقفلة</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

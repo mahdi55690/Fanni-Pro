@@ -95,7 +95,7 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
             {formatCurrency(expectedCashHalalas, { numeralSystem: shop?.numeral_system })}
           </span>
           <p className="text-[10px] text-slate-400 mt-1">
-            (مجموع المبالغ النقدية المحصلة - المصروفات النقدية)
+            (مجموع النقد المحصل - المصروفات والسلف النقدية)
           </p>
         </div>
 

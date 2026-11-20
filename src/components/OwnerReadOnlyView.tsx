@@ -44,7 +44,8 @@ export const OwnerReadOnlyView: React.FC = () => {
   jobs.forEach((j) => {
     if (j.status !== 'returned') {
       const finalPrice = Math.max(0, j.price_charged_halalas - j.discount_halalas);
-      const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas);
+      const serverCost = j.server_cost_halalas || 0;
+      const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas + serverCost);
       totalRevenueHalalas += finalPrice;
       totalCostsHalalas += costs;
       totalNetHalalas += Math.max(0, finalPrice - costs);
