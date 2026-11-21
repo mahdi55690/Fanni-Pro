@@ -61,6 +61,12 @@ export async function loadDemoData(
       const partsCost = srv.default_parts_cost_halalas || 0;
       const otherCost = Math.random() > 0.9 ? 1000 : 0;
 
+      // Realistic server credit costs for software unlocks / bypasses / flashing
+      const isSoftwareService = (srv.name_ar || '').includes('سوفتوير') || (srv.name_ar || '').includes('حماية') || (srv.name_ar || '').includes('تخطي') || (srv.name_ar || '').includes('فلاش');
+      const hasServerCost = isSoftwareService ? Math.random() < 0.65 : Math.random() < 0.15;
+      const serverCost = hasServerCost ? [1500, 2000, 2500, 3000, 4000, 5000][Math.floor(Math.random() * 6)] : 0;
+      const serverPaidBy = 'deduct_first';
+
       let status: JobStatus = 'done';
       let paymentMethod: PaymentMethod = 'cash';
       const r = Math.random();
@@ -87,6 +93,8 @@ export async function loadDemoData(
         discountHalalas: discount,
         partsCostHalalas: partsCost,
         otherCostHalalas: otherCost,
+        serverCostHalalas: serverCost,
+        serverCostPaidBy: serverPaidBy,
         amountPaidHalalas: amountPaid,
         isReturned,
         rule: ruleSnapshot,
@@ -116,6 +124,8 @@ export async function loadDemoData(
         discount_halalas: discount,
         parts_cost_halalas: partsCost,
         other_cost_halalas: otherCost,
+        server_cost_halalas: serverCost,
+        server_cost_paid_by: serverPaidBy,
         amount_paid_halalas: amountPaid,
         payment_method: paymentMethod,
         status,
@@ -130,14 +140,18 @@ export async function loadDemoData(
       });
     }
 
+    const dailyExpHalalas = (dayOffset % 5 === 0) ? 2500 : 0;
+    const dailyAdvHalalas = (dayOffset === 22) ? 50000 : (dayOffset === 7 ? 30000 : 0);
+    const expectedDrawerCash = Math.max(0, dailyExpectedCash - dailyExpHalalas - dailyAdvHalalas);
+
     if (dayOffset > 0) {
       const countedDiff = Math.random() > 0.8 ? (Math.random() > 0.5 ? 500 : -500) : 0;
       closesToInsert.push({
         id: `demo-close-${dateStr}`,
         shop_id: shopId,
         date: dateStr,
-        expected_cash_halalas: dailyExpectedCash,
-        counted_cash_halalas: Math.max(0, dailyExpectedCash + countedDiff),
+        expected_cash_halalas: expectedDrawerCash,
+        counted_cash_halalas: Math.max(0, expectedDrawerCash + countedDiff),
         difference_halalas: countedDiff,
         notes: countedDiff === 0 ? 'مطابقة ممتازة للصندوق' : 'فرق بسيط في الصرف',
         closed_by: technicianId,

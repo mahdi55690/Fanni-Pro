@@ -110,10 +110,19 @@ export const StatementView: React.FC = () => {
   };
 
   const handleShareWhatsApp = () => {
-    if (!shop?.owner_whatsapp) return;
-    const text = `📋 كشف الحساب الشهري — ${shop.name}
+    let targetPhone = (shop?.owner_whatsapp || '').replace(/\D/g, '');
+    if (!targetPhone) {
+      const entered = window.prompt('يرجى إدخال رقم واتساب المالك للمشاركة (مثال: 05XXXXXXXX):');
+      if (!entered) return;
+      let p = entered.replace(/\D/g, '');
+      if (p.startsWith('05')) p = '966' + p.substring(1);
+      else if (p.startsWith('5')) p = '966' + p;
+      targetPhone = p;
+    }
+
+    const text = `📋 كشف الحساب الشهري — ${shop?.name || 'مركز الصيانة'}
 شهر: ${selectedMonth}
-الفني: ${currentUser?.name}
+الفني: ${currentUser?.name || 'فني الصيانة'}
 عدد العمليات: ${jobs.length}
 
 💰 إجمالي العمولات المكتسبة: ${halalasToSar(totalCommissionEarnedHalalas)} ر.س
@@ -123,7 +132,7 @@ export const StatementView: React.FC = () => {
 ✅ صافي المستحق النهائي للفني: ${halalasToSar(netDueToTechnicianHalalas)} ر.س
 (المبالغ المعلقة غير المحصلة: ${halalasToSar(totalPendingCommissionHalalas)} ر.س)`;
 
-    const url = buildWhatsAppLink(shop.owner_whatsapp, text);
+    const url = buildWhatsAppLink(targetPhone, text);
     window.open(url, '_blank');
   };
 

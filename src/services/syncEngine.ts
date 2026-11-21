@@ -277,6 +277,15 @@ class SyncEngine {
         pulledCount += remoteCloses.length;
       }
 
+      // Pull service types
+      const { data: remoteServices } = await client
+        .from('service_types')
+        .select('*')
+        .eq('shop_id', shopId);
+      if (remoteServices && remoteServices.length > 0) {
+        await db.serviceTypes.bulkPut(remoteServices);
+      }
+
       const now = new Date().toISOString();
       this.lastSyncAt = now;
       if (typeof window !== 'undefined') {
@@ -288,6 +297,51 @@ class SyncEngine {
     }
 
     return { pulledCount };
+  }
+
+  /**
+   * Pull entire shop configuration (shop, users, rules, services) if local DB is empty
+   */
+  public async pullRemoteShop(): Promise<boolean> {
+    if (!isSupabaseConfigured() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return false;
+    }
+    const client = getSupabaseClient();
+    if (!client) return false;
+
+    try {
+      const { data: remoteShops, error: shopErr } = await client.from('shops').select('*').limit(1);
+      if (shopErr || !remoteShops || remoteShops.length === 0) return false;
+
+      const shop = remoteShops[0];
+      await db.shops.put(shop);
+
+      const [usersRes, rulesRes, servicesRes] = await Promise.all([
+        client.from('users').select('*').eq('shop_id', shop.id),
+        client.from('commission_rules').select('*').eq('shop_id', shop.id),
+        client.from('service_types').select('*').eq('shop_id', shop.id),
+      ]);
+
+      if (usersRes.data && usersRes.data.length > 0) {
+        await db.users.bulkPut(usersRes.data);
+      }
+      if (rulesRes.data && rulesRes.data.length > 0) {
+        await db.commissionRules.bulkPut(rulesRes.data);
+      }
+      if (servicesRes.data && servicesRes.data.length > 0) {
+        await db.serviceTypes.bulkPut(servicesRes.data);
+      }
+
+      await this.pullRemoteChanges(shop.id);
+      return true;
+    } catch (err) {
+      console.error('Error pulling remote shop:', err);
+      return false;
+    }
+  }
+
+  public recheckState(): void {
+    this.notifyListeners();
   }
 
   /**
@@ -309,6 +363,39 @@ class SyncEngine {
             await db.jobs.put(payload.new as any);
           } else if (payload.eventType === 'DELETE') {
             await db.jobs.delete((payload.old as any).id);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'expenses', filter: `shop_id=eq.${shopId}` },
+        async (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            await db.expenses.put(payload.new as any);
+          } else if (payload.eventType === 'DELETE') {
+            await db.expenses.delete((payload.old as any).id);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'advances', filter: `shop_id=eq.${shopId}` },
+        async (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            await db.advances.put(payload.new as any);
+          } else if (payload.eventType === 'DELETE') {
+            await db.advances.delete((payload.old as any).id);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'daily_closes', filter: `shop_id=eq.${shopId}` },
+        async (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            await db.dailyCloses.put(payload.new as any);
+          } else if (payload.eventType === 'DELETE') {
+            await db.dailyCloses.delete((payload.old as any).id);
           }
         }
       )

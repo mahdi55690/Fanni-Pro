@@ -42,16 +42,20 @@ export const OwnerReadOnlyView: React.FC = () => {
   let totalShopShareHalalas = 0;
 
   jobs.forEach((j) => {
-    if (j.status !== 'returned') {
-      const finalPrice = Math.max(0, j.price_charged_halalas - j.discount_halalas);
-      const serverCost = j.server_cost_halalas || 0;
-      const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas + serverCost);
-      totalRevenueHalalas += finalPrice;
-      totalCostsHalalas += costs;
-      totalNetHalalas += Math.max(0, finalPrice - costs);
+    if (j.status === 'returned') {
       totalTechCommissionHalalas += j.earned_commission_halalas;
       totalShopShareHalalas += j.shop_share_halalas;
+      totalNetHalalas += (j.earned_commission_halalas + j.shop_share_halalas);
+      return;
     }
+    const finalPrice = Math.max(0, j.price_charged_halalas - j.discount_halalas);
+    const serverCost = j.server_cost_halalas || 0;
+    const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas + serverCost);
+    totalRevenueHalalas += finalPrice;
+    totalCostsHalalas += costs;
+    totalNetHalalas += Math.max(0, finalPrice - costs);
+    totalTechCommissionHalalas += j.earned_commission_halalas;
+    totalShopShareHalalas += j.shop_share_halalas;
   });
 
   const serviceMap = new Map(serviceTypes.map((s) => [s.id, s.name_ar]));
@@ -166,14 +170,24 @@ export const OwnerReadOnlyView: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-800">
                   {jobs.map((j) => (
-                    <tr key={j.id} className="hover:bg-slate-800/60 transition-colors">
+                    <tr key={j.id} className={j.status === 'returned' ? 'opacity-70 bg-rose-950/20' : 'hover:bg-slate-800/60 transition-colors'}>
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-400">#{j.daily_number}</td>
-                      <td className="py-2.5 px-3 text-white font-medium">{j.device_brand} {j.device_model}</td>
+                      <td className="py-2.5 px-3 text-white font-medium">
+                        <span className={j.status === 'returned' ? 'line-through text-slate-400' : ''}>
+                          {j.device_brand} {j.device_model}
+                        </span>
+                      </td>
                       <td className="py-2.5 px-3 text-slate-300">{serviceMap.get(j.service_type_id) || 'صيانة'}</td>
                       <td className="py-2.5 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-300">
-                          {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
-                        </span>
+                        {j.status === 'returned' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                            مسترجع
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-300">
+                            {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-200">
                         {formatCurrency(j.price_charged_halalas - j.discount_halalas)}

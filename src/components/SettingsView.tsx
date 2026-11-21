@@ -81,10 +81,31 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleSaveCloudSettings = () => {
+  const handleSaveCloudSettings = async () => {
     saveSupabaseCredentials(supabaseUrl, supabaseAnonKey);
-    setSyncFeedback('تم حفظ إعدادات السحابة بنجاح!');
-    setTimeout(() => setSyncFeedback(null), 3000);
+    syncEngine.recheckState();
+    if (shop) {
+      await updateShop({
+        supabase_url: supabaseUrl,
+        supabase_anon_key: supabaseAnonKey,
+      });
+    }
+    if (shop?.id && isSupabaseConfigured()) {
+      syncEngine.subscribeToRealtime(shop.id);
+      setIsSyncingNow(true);
+      try {
+        await syncEngine.processQueue();
+        await syncEngine.pullRemoteChanges(shop.id);
+        setSyncFeedback('تم حفظ بيانات السحابة وبدء المزامنة الفورية بنجاح!');
+      } catch (err) {
+        setSyncFeedback('تم حفظ البيانات ولكن تعثر الاتصال: ' + (err as Error).message);
+      } finally {
+        setIsSyncingNow(false);
+      }
+    } else {
+      setSyncFeedback('تم حفظ إعدادات السحابة بنجاح!');
+    }
+    setTimeout(() => setSyncFeedback(null), 3500);
   };
 
   const handleManualSync = async () => {
@@ -115,13 +136,21 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleDisconnectCloud = () => {
+  const handleDisconnectCloud = async () => {
     if (window.confirm('هل تريد فصل الاتصال بالسحابة والعودة للتخزين المحلي فقط؟')) {
+      syncEngine.unsubscribeFromRealtime();
       clearSupabaseCredentials();
+      syncEngine.recheckState();
+      if (shop) {
+        await updateShop({
+          supabase_url: undefined,
+          supabase_anon_key: undefined,
+        });
+      }
       setSupabaseUrl('');
       setSupabaseAnonKey('');
       setCloudTestResult(null);
-      setSyncFeedback('تم فصل الاتصال بالسحابة.');
+      setSyncFeedback('تم فصل الاتصال بالسحابة والعودة للتخزين المحلي.');
       setTimeout(() => setSyncFeedback(null), 3000);
     }
   };
@@ -200,9 +229,11 @@ export const SettingsView: React.FC = () => {
       commissionRules: await db.commissionRules.toArray(),
       serviceTypes: await db.serviceTypes.toArray(),
       jobs: await db.jobs.toArray(),
+      payments: await db.payments.toArray(),
       advances: await db.advances.toArray(),
       expenses: await db.expenses.toArray(),
       dailyCloses: await db.dailyCloses.toArray(),
+      auditLogs: await db.auditLogs.toArray(),
       exportedAt: new Date().toISOString(),
     };
 
@@ -226,16 +257,18 @@ export const SettingsView: React.FC = () => {
         if (data.jobs && data.shops) {
           await db.transaction(
             'rw',
-            [db.shops, db.users, db.commissionRules, db.serviceTypes, db.jobs, db.advances, db.expenses, db.dailyCloses],
+            [db.shops, db.users, db.commissionRules, db.serviceTypes, db.jobs, db.payments, db.advances, db.expenses, db.dailyCloses, db.auditLogs],
             async () => {
               if (data.shops) await db.shops.bulkPut(data.shops);
               if (data.users) await db.users.bulkPut(data.users);
               if (data.commissionRules) await db.commissionRules.bulkPut(data.commissionRules);
               if (data.serviceTypes) await db.serviceTypes.bulkPut(data.serviceTypes);
               if (data.jobs) await db.jobs.bulkPut(data.jobs);
+              if (data.payments) await db.payments.bulkPut(data.payments);
               if (data.advances) await db.advances.bulkPut(data.advances);
               if (data.expenses) await db.expenses.bulkPut(data.expenses);
               if (data.dailyCloses) await db.dailyCloses.bulkPut(data.dailyCloses);
+              if (data.auditLogs) await db.auditLogs.bulkPut(data.auditLogs);
             }
           );
           alert('تم استعادة النسخة الاحتياطية بنجاح!');
@@ -251,9 +284,22 @@ export const SettingsView: React.FC = () => {
 
   const handleCopyOwnerLink = async () => {
     const ownerUrl = `${window.location.origin}/?view=owner`;
-    await navigator.clipboard.writeText(ownerUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 3000);
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(ownerUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = ownerUrl;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 3000);
+    } catch {
+      alert(`رابط لوحة المالك: ${ownerUrl}`);
+    }
   };
 
   return (

@@ -38,7 +38,16 @@ export const ReportShareModal: React.FC<ReportShareModalProps> = ({ date, onClos
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(messageText);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(messageText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = messageText;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
     } catch {
@@ -47,8 +56,16 @@ export const ReportShareModal: React.FC<ReportShareModalProps> = ({ date, onClos
   };
 
   const handleOpenWhatsApp = () => {
-    if (!shop?.owner_whatsapp) return;
-    const url = buildWhatsAppLink(shop.owner_whatsapp, messageText);
+    let targetPhone = (shop?.owner_whatsapp || '').replace(/\D/g, '');
+    if (!targetPhone) {
+      const entered = window.prompt('يرجى إدخال رقم واتساب المالك للمشاركة (مثال: 05XXXXXXXX):');
+      if (!entered) return;
+      let p = entered.replace(/\D/g, '');
+      if (p.startsWith('05')) p = '966' + p.substring(1);
+      else if (p.startsWith('5')) p = '966' + p;
+      targetPhone = p;
+    }
+    const url = buildWhatsAppLink(targetPhone, messageText);
     window.open(url, '_blank');
   };
 
@@ -127,7 +144,7 @@ export const ReportShareModal: React.FC<ReportShareModalProps> = ({ date, onClos
             className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:scale-[0.98] text-slate-950 text-xs font-black shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2"
           >
             <Send className="w-4 h-4" />
-            فتح وإرسال عبر واتساب ({shop?.owner_whatsapp})
+            فتح وإرسال عبر واتساب {shop?.owner_whatsapp ? `(${shop.owner_whatsapp})` : ''}
           </button>
 
           <div className="grid grid-cols-3 gap-2">

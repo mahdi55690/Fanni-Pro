@@ -2,13 +2,12 @@
 -- Fanni Pro (فني برو) — PostgreSQL Database Schema with Row Level Security (RLS)
 -- Optimized for Saudi Mobile Software & Phone Repair Shops
 -- All currency fields are stored as BIGINT in integer Halalas (1 SAR = 100 Halalas)
+-- Text/VARCHAR IDs are supported for seamless Dexie IndexedDB sync (offline-first)
 -- ==============================================================================
-
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- 1. Shops (المحلات)
 CREATE TABLE IF NOT EXISTS shops (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id VARCHAR(100) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     currency VARCHAR(10) NOT NULL DEFAULT 'SAR',
     owner_whatsapp VARCHAR(30) NOT NULL,
@@ -26,8 +25,8 @@ CREATE TABLE IF NOT EXISTS shops (
 
 -- 2. Users (الفنيين والمالك)
 CREATE TABLE IF NOT EXISTS users (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     phone VARCHAR(30),
     role VARCHAR(20) NOT NULL CHECK (role IN ('technician', 'owner', 'admin')),
@@ -37,8 +36,8 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- 3. Commission Rules (قواعد احتساب العمولة)
 CREATE TABLE IF NOT EXISTS commission_rules (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     base VARCHAR(20) NOT NULL CHECK (base IN ('net_profit', 'gross_price')),
     calc_mode VARCHAR(20) NOT NULL CHECK (calc_mode IN ('on_invoice', 'on_collected')),
@@ -54,13 +53,14 @@ CREATE TABLE IF NOT EXISTS commission_rules (
 
 -- 4. Service Types (أنواع خدمات الصيانة والسوفتوير)
 CREATE TABLE IF NOT EXISTS service_types (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     name_ar VARCHAR(150) NOT NULL,
     name_en VARCHAR(150) NOT NULL,
+    category VARCHAR(50),
     default_price_halalas BIGINT NOT NULL DEFAULT 0,
     default_parts_cost_halalas BIGINT NOT NULL DEFAULT 0,
-    commission_rule_id UUID REFERENCES commission_rules(id) ON DELETE SET NULL,
+    commission_rule_id VARCHAR(100) REFERENCES commission_rules(id) ON DELETE SET NULL,
     icon VARCHAR(50) DEFAULT 'wrench',
     sort_order INTEGER NOT NULL DEFAULT 0,
     active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -69,9 +69,9 @@ CREATE TABLE IF NOT EXISTS service_types (
 
 -- 5. Jobs (سجلات الصيانة والعمليات)
 CREATE TABLE IF NOT EXISTS jobs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    technician_id UUID NOT NULL REFERENCES users(id),
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    technician_id VARCHAR(100) NOT NULL REFERENCES users(id),
     daily_number INTEGER NOT NULL,
     date DATE NOT NULL DEFAULT CURRENT_DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     device_brand VARCHAR(100) NOT NULL,
     device_model VARCHAR(100) NOT NULL,
     imei_or_serial VARCHAR(100),
-    service_type_id UUID NOT NULL REFERENCES service_types(id),
+    service_type_id VARCHAR(100) NOT NULL REFERENCES service_types(id),
     notes TEXT,
     receipt_photo_url TEXT,
     
@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     discount_halalas BIGINT NOT NULL DEFAULT 0,
     parts_cost_halalas BIGINT NOT NULL DEFAULT 0,
     other_cost_halalas BIGINT NOT NULL DEFAULT 0,
+    server_cost_halalas BIGINT DEFAULT 0,
+    server_cost_paid_by VARCHAR(30) DEFAULT 'deduct_first',
     amount_paid_halalas BIGINT NOT NULL,
     payment_method VARCHAR(20) NOT NULL CHECK (payment_method IN ('cash', 'card', 'transfer', 'unpaid', 'split')),
     
@@ -117,8 +119,8 @@ CREATE INDEX IF NOT EXISTS idx_jobs_tech_date ON jobs(technician_id, date);
 
 -- 6. Payments (المدفوعات والتحصيل الجزئي)
 CREATE TABLE IF NOT EXISTS payments (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    id VARCHAR(100) PRIMARY KEY,
+    job_id VARCHAR(100) NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
     amount_halalas BIGINT NOT NULL,
     method VARCHAR(20) NOT NULL CHECK (method IN ('cash', 'card', 'transfer')),
     date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -127,9 +129,9 @@ CREATE TABLE IF NOT EXISTS payments (
 
 -- 7. Expenses (مصروفات المحل والفني)
 CREATE TABLE IF NOT EXISTS expenses (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    technician_id UUID REFERENCES users(id),
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    technician_id VARCHAR(100) REFERENCES users(id),
     date DATE NOT NULL DEFAULT CURRENT_DATE,
     category VARCHAR(50) NOT NULL,
     amount_halalas BIGINT NOT NULL,
@@ -141,9 +143,9 @@ CREATE TABLE IF NOT EXISTS expenses (
 
 -- 8. Advances (سلفيات الفني من المالك)
 CREATE TABLE IF NOT EXISTS advances (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    technician_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    technician_id VARCHAR(100) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     date DATE NOT NULL DEFAULT CURRENT_DATE,
     amount_halalas BIGINT NOT NULL,
     note TEXT,
@@ -154,14 +156,14 @@ CREATE TABLE IF NOT EXISTS advances (
 
 -- 9. Daily Close (إقفال ومطابقة الصندوق اليومي)
 CREATE TABLE IF NOT EXISTS daily_closes (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     expected_cash_halalas BIGINT NOT NULL,
     counted_cash_halalas BIGINT NOT NULL,
     difference_halalas BIGINT NOT NULL,
     notes TEXT,
-    closed_by UUID NOT NULL REFERENCES users(id),
+    closed_by VARCHAR(100) NOT NULL REFERENCES users(id),
     closed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     report_shared_at TIMESTAMPTZ,
     UNIQUE(shop_id, date)
@@ -169,11 +171,11 @@ CREATE TABLE IF NOT EXISTS daily_closes (
 
 -- 10. Audit Logs (سجل التدقيق والتعديلات غير القابل للحذف)
 CREATE TABLE IF NOT EXISTS audit_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    user_id UUID,
+    id VARCHAR(100) PRIMARY KEY,
+    shop_id VARCHAR(100) NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    user_id VARCHAR(100),
     entity VARCHAR(50) NOT NULL,
-    entity_id UUID NOT NULL,
+    entity_id VARCHAR(100) NOT NULL,
     action VARCHAR(20) NOT NULL CHECK (action IN ('create', 'update', 'return', 'lock', 'unlock', 'delete')),
     before_json JSONB,
     after_json JSONB,
@@ -192,3 +194,15 @@ ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE advances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE daily_closes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- Allow Anon & Authenticated full access to sync with Fanni Pro clients
+CREATE POLICY "Allow anon all on shops" ON shops FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on users" ON users FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on commission_rules" ON commission_rules FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on service_types" ON service_types FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on jobs" ON jobs FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on payments" ON payments FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on expenses" ON expenses FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on advances" ON advances FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on daily_closes" ON daily_closes FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon all on audit_logs" ON audit_logs FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

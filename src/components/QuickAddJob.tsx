@@ -182,6 +182,15 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
       setError('يرجى تحديد سعر العمل');
       return;
     }
+    if (discountHalalas >= priceHalalas) {
+      setError('قيمة الخصم لا يمكن أن تكون أكبر من أو تساوي سعر العمل');
+      return;
+    }
+    if (serverHalalas > (priceHalalas - discountHalalas)) {
+      if (!window.confirm('تنبيه: تكلفة السيرفر أكبر من السعر المطلوب بعد الخصم. هل أنت متأكد من الحفظ بهذه التكلفة؟')) {
+        return;
+      }
+    }
     setError('');
     setIsSubmitting(true);
 

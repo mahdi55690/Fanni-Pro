@@ -61,10 +61,25 @@ export const MonthAnalytics: React.FC = () => {
   const brandBreakdown = new Map<string, { count: number; revenueHalalas: number }>();
 
   jobs.forEach((j) => {
-    if (j.status === 'returned') return;
+    if (j.status === 'returned') {
+      totalCommissionHalalas += j.earned_commission_halalas;
+      totalShopShareHalalas += j.shop_share_halalas;
+      totalNetHalalas += (j.earned_commission_halalas + j.shop_share_halalas);
+      const dayNum = j.date.split('-')[2];
+      const prev = dailyMap.get(dayNum) || {
+        date: j.date,
+        day: dayNum,
+        revenue: 0,
+        commission: 0,
+      };
+      prev.commission += j.earned_commission_halalas / 100;
+      dailyMap.set(dayNum, prev);
+      return;
+    }
 
     const finalPrice = Math.max(0, jobPrice(j));
-    const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas);
+    const serverCost = j.server_cost_halalas || 0;
+    const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas + serverCost);
     const net = Math.max(0, finalPrice - costs);
 
     totalGrossHalalas += finalPrice;
@@ -73,7 +88,6 @@ export const MonthAnalytics: React.FC = () => {
     totalCommissionHalalas += j.earned_commission_halalas;
     totalShopShareHalalas += j.shop_share_halalas;
 
-    const serverCost = j.server_cost_halalas || 0;
     if (serverCost > 0) {
       serverJobsCount += 1;
       totalServerCostHalalas += serverCost;

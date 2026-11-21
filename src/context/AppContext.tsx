@@ -4,6 +4,7 @@ import { db, DEFAULT_SERVICE_TYPES, upgradeToSoftwareServices } from '../db';
 import { loadDemoData } from '../db/demoData';
 import { snapshotRule } from '../utils/commission';
 import { syncEngine } from '../services/syncEngine';
+import { isSupabaseConfigured, saveSupabaseCredentials } from '../lib/supabase';
 import type { Shop, User, CommissionRule, ServiceType } from '../types';
 import { useLiveQuery } from 'dexie-react-hooks';
 
@@ -48,10 +49,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [shops, users, rules]);
 
+  // Restore Supabase credentials from local shop entity if localStorage was cleared
+  useEffect(() => {
+    if (shop?.supabase_url && shop?.supabase_anon_key && !isSupabaseConfigured()) {
+      saveSupabaseCredentials(shop.supabase_url, shop.supabase_anon_key);
+      syncEngine.recheckState();
+    }
+  }, [shop]);
+
   useEffect(() => {
     if (shop?.id) {
-      syncEngine.subscribeToRealtime(shop.id);
-      syncEngine.processQueue().catch(() => {});
+      if (isSupabaseConfigured()) {
+        syncEngine.subscribeToRealtime(shop.id);
+        // On app startup, immediately process queued changes AND pull latest cloud updates
+        syncEngine.processQueue().then(() => {
+          return syncEngine.pullRemoteChanges(shop.id);
+        }).catch((err) => {
+          console.warn('Initial cloud sync check:', err);
+        });
+      }
+    } else if (isSupabaseConfigured()) {
+      // Local DB is empty, but Supabase is configured: try to download existing shop
+      syncEngine.pullRemoteShop().catch((err) => {
+        console.warn('Initial shop pull error:', err);
+      });
     }
     return () => {
       syncEngine.unsubscribeFromRealtime();

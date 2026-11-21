@@ -44,6 +44,8 @@ export interface Shop {
   hijri_enabled: boolean;
   numeral_system: NumeralSystem;
   pin_hash?: string;
+  supabase_url?: string;
+  supabase_anon_key?: string;
   daily_template?: string;
   monthly_template?: string;
   created_at: string;
