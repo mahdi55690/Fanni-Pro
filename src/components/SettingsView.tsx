@@ -834,6 +834,22 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
+          {/* Persistent storage and cookie clearing note */}
+          <div className="p-3.5 rounded-xl bg-blue-950/30 border border-blue-500/30 text-xs text-blue-200 space-y-1.5">
+            <div className="font-bold flex items-center gap-1.5 text-blue-300">
+              <Sparkles className="w-4 h-4 text-blue-400 shrink-0" />
+              <span>لحماية بياناتك وإعدادات الربط من المسح عند تنظيف متصفح Chrome:</span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-300">
+              عند اختيار &quot;مسح الكوكيز وبيانات المواقع&quot; في المتصفح، يقوم Chrome بمسح الذاكرة المحلية وقواعد البيانات.
+              لضمان بقاء البرنامج مربوطاً دائماً:
+              <br />
+              1. <strong>تثبيت البرنامج (PWA)</strong>: اضغط على زر <strong>&quot;Open in app&quot;</strong> في شريط العنوان بالأعلى لتثبيته كتطبيق مستقل، وبذلك تكون بياناته معزولة تماماً ولا تتأثر بمسح كوكيز التصفح.
+              <br />
+              2. <strong>أو دمج بيانات Supabase على السيرفر</strong>: يمكنك تزويد المطور برابط مشروعك ومفتاح Anon ليتم دمجها في السيرفر تلقائياً.
+            </p>
+          </div>
+
           {/* Cloudflare Pages Deployment Note */}
           <div className="pt-2 border-t border-slate-700/60 flex items-center justify-between text-[11px] text-slate-400">
             <span className="flex items-center gap-1.5">

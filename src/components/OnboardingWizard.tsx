@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import type { CommissionBase, CommissionCalcMode, NumeralSystem } from '../types';
+import { db } from '../db';
 import {
   Wrench,
   Percent,
@@ -11,6 +12,7 @@ import {
   Smartphone,
   PhoneCall,
   UserCheck,
+  Upload,
 } from 'lucide-react';
 
 export const OnboardingWizard: React.FC = () => {
@@ -29,6 +31,55 @@ export const OnboardingWizard: React.FC = () => {
     return (typeof window !== 'undefined' ? localStorage.getItem('fanni_owner_whatsapp') : null) || '0501234567';
   });
   const [phoneError, setPhoneError] = useState('');
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+
+  const handleImportJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setRestoreError(null);
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        const data = JSON.parse(evt.target?.result as string);
+        if (data.jobs && data.shops) {
+          await db.transaction(
+            'rw',
+            [db.shops, db.users, db.commissionRules, db.serviceTypes, db.jobs, db.payments, db.advances, db.expenses, db.dailyCloses, db.auditLogs],
+            async () => {
+              if (data.shops) await db.shops.bulkPut(data.shops);
+              if (data.users) await db.users.bulkPut(data.users);
+              if (data.commissionRules) await db.commissionRules.bulkPut(data.commissionRules);
+              if (data.serviceTypes) await db.serviceTypes.bulkPut(data.serviceTypes);
+              if (data.jobs) await db.jobs.bulkPut(data.jobs);
+              if (data.payments) await db.payments.bulkPut(data.payments);
+              if (data.advances) await db.advances.bulkPut(data.advances);
+              if (data.expenses) await db.expenses.bulkPut(data.expenses);
+              if (data.dailyCloses) await db.dailyCloses.bulkPut(data.dailyCloses);
+              if (data.auditLogs) await db.auditLogs.bulkPut(data.auditLogs);
+            }
+          );
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('fanni_is_onboarded', 'true');
+            if (data.shops && data.shops[0]) {
+              localStorage.setItem('fanni_shop_id', data.shops[0].id);
+              localStorage.setItem('fanni_shop_name', data.shops[0].name);
+              localStorage.setItem('fanni_owner_whatsapp', data.shops[0].owner_whatsapp);
+            }
+            if (data.users && data.users[0]) {
+              localStorage.setItem('fanni_tech_name', data.users[0].name);
+            }
+          }
+          window.location.reload();
+        } else {
+          setRestoreError('ملف النسخة الاحتياطية غير صالح أو لا يحتوي على سجلات فني برو.');
+        }
+      } catch {
+        setRestoreError('حدث خطأ أثناء قراءة ملف النسخة الاحتياطية.');
+      }
+    };
+    reader.readAsText(file);
+  };
 
   // Step 2: Commission Rule
   const [base, setBase] = useState<CommissionBase>('net_profit');
@@ -189,6 +240,29 @@ export const OnboardingWizard: React.FC = () => {
                 لن يتم إرسال أي رسائل تلقائياً. ستتمكن من مراجعة التقرير وإرساله يدوياً في أي وقت.
               </p>
             </div>
+
+            {/* Quick JSON Restore Option */}
+            <div className="pt-3 border-t border-slate-700/60 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3.5 rounded-2xl border border-dashed border-slate-700">
+              <div className="text-right">
+                <span className="text-xs font-bold text-slate-200 block">هل لديك نسخة احتياطية سابقة؟</span>
+                <span className="text-[11px] text-slate-400">استرجع بيانات محلك وعملياتك فوراً في ثانية واحدة</span>
+              </div>
+              <label className="cursor-pointer py-2 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-600 text-xs font-bold text-emerald-400 flex items-center gap-1.5 transition-colors shrink-0">
+                <Upload className="w-3.5 h-3.5" />
+                استعادة نسخة JSON
+                <input
+                  type="file"
+                  accept=".json"
+                  onChange={handleImportJSON}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            {restoreError && (
+              <p className="text-xs text-rose-400 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/30 font-medium">
+                {restoreError}
+              </p>
+            )}
           </div>
         )}
 
