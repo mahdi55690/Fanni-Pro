@@ -18,7 +18,7 @@ interface ReportShareModalProps {
 }
 
 export const ReportShareModal: React.FC<ReportShareModalProps> = ({ date, onClose }) => {
-  const { shop } = useApp();
+  const { shop, updateShop } = useApp();
 
   const [messageText, setMessageText] = useState('');
   const [copied, setCopied] = useState(false);
@@ -64,6 +64,9 @@ export const ReportShareModal: React.FC<ReportShareModalProps> = ({ date, onClos
       if (p.startsWith('05')) p = '966' + p.substring(1);
       else if (p.startsWith('5')) p = '966' + p;
       targetPhone = p;
+      if (shop?.id) {
+        updateShop({ owner_whatsapp: targetPhone }).catch(() => {});
+      }
     }
     const url = buildWhatsAppLink(targetPhone, messageText);
     window.open(url, '_blank');

@@ -110,29 +110,27 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
       if (first.default_price_halalas) {
         setPriceCharged(String(first.default_price_halalas / 100));
       }
-      if (first.default_parts_cost_halalas) {
-        setPartsCost(String(first.default_parts_cost_halalas / 100));
-        setShowCosts(first.default_parts_cost_halalas > 0);
-      }
+      setPartsCost('0');
+      setShowCosts(false);
     }
   }, [serviceTypes]);
 
   const handleSelectService = (srv: ServiceType) => {
     setSelectedService(srv);
     setPriceCharged(String(srv.default_price_halalas / 100));
-    setPartsCost(String(srv.default_parts_cost_halalas / 100));
-    if (srv.default_parts_cost_halalas > 0) {
-      setShowCosts(true);
-    }
+    setPartsCost('0');
+    setShowCosts(false);
   };
 
   const QUICK_PRESETS = [
     { label: '⚡ FRP سامسونج', brand: 'Samsung', srvId: 'srv-frp-bypass', price: '100' },
     { label: '🍏 فلاش آيفون', brand: 'Apple', srvId: 'srv-stock-flashing', price: '80' },
-    { label: '🔑 حساب شاومي', brand: 'Xiaomi', srvId: 'srv-mi-account', price: '120' },
+    { label: '✉️ إنشاء جيميل', brand: 'Samsung', srvId: 'srv-create-gmail', price: '30' },
+    { label: '☁️ إنشاء آيكلاود', brand: 'Apple', srvId: 'srv-create-icloud', price: '40' },
+    { label: '📲 تنزيل برامج', brand: 'Apple', srvId: 'srv-install-apps-setup', price: '30' },
     { label: '💬 نقل واتساب', brand: 'Samsung', srvId: 'srv-full-data-transfer', price: '70' },
+    { label: '🔑 حساب شاومي', brand: 'Xiaomi', srvId: 'srv-mi-account', price: '120' },
     { label: '🛡️ تخطي آيكلاود', brand: 'Apple', srvId: 'srv-icloud-bypass', price: '150' },
-    { label: '📶 فك شفرة دولي', brand: 'Samsung', srvId: 'srv-carrier-unlock', price: '120' },
   ];
 
   const handleApplyPreset = (preset: typeof QUICK_PRESETS[0]) => {

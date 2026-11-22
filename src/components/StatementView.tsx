@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export const StatementView: React.FC = () => {
-  const { shop, currentUser } = useApp();
+  const { shop, currentUser, updateShop } = useApp();
 
   const now = new Date();
   const currentYear = now.getFullYear();
@@ -118,6 +118,9 @@ export const StatementView: React.FC = () => {
       if (p.startsWith('05')) p = '966' + p.substring(1);
       else if (p.startsWith('5')) p = '966' + p;
       targetPhone = p;
+      if (shop?.id) {
+        updateShop({ owner_whatsapp: targetPhone }).catch(() => {});
+      }
     }
 
     const text = `📋 كشف الحساب الشهري — ${shop?.name || 'مركز الصيانة'}

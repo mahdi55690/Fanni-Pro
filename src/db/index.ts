@@ -71,7 +71,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     name_en: 'iCloud Activation Bypass (Hello/Passcode)',
     category: 'accounts_frp',
     default_price_halalas: 15000, // 150 SAR
-    default_parts_cost_halalas: 2000, // 20 SAR server credit
+    default_parts_cost_halalas: 0,
     icon: 'Lock',
     sort_order: 2,
     active: true,
@@ -129,6 +129,39 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_parts_cost_halalas: 0,
     icon: 'FileCheck',
     sort_order: 7,
+    active: true,
+  },
+  {
+    id: 'srv-create-gmail',
+    name_ar: 'إنشاء وضبط حساب جيميل (Gmail Account)',
+    name_en: 'Create & Setup Google / Gmail Account',
+    category: 'accounts_frp',
+    default_price_halalas: 3000, // 30 SAR
+    default_parts_cost_halalas: 0,
+    icon: 'Mail',
+    sort_order: 8,
+    active: true,
+  },
+  {
+    id: 'srv-create-icloud',
+    name_ar: 'إنشاء وتفعيل حساب آيكلاود (Apple ID / iCloud)',
+    name_en: 'Create Apple ID & iCloud Account',
+    category: 'accounts_frp',
+    default_price_halalas: 4000, // 40 SAR
+    default_parts_cost_halalas: 0,
+    icon: 'Cloud',
+    sort_order: 9,
+    active: true,
+  },
+  {
+    id: 'srv-install-apps-setup',
+    name_ar: 'تنزيل وتشغيل وتحديث البرامج والتطبيقات',
+    name_en: 'Download, Install & Setup Apps & Software',
+    category: 'flashing_rom',
+    default_price_halalas: 3000, // 30 SAR
+    default_parts_cost_halalas: 0,
+    icon: 'Download',
+    sort_order: 10,
     active: true,
   },
 
@@ -207,9 +240,9 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     name_en: 'SIM Network Carrier / Region Unlock',
     category: 'network_imei',
     default_price_halalas: 12000, // 120 SAR
-    default_parts_cost_halalas: 2000, // 20 SAR server credit
+    default_parts_cost_halalas: 0,
     icon: 'Wifi',
-    sort_order: 14,
+    sort_order: 17,
     active: true,
   },
   {
@@ -220,7 +253,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 16000, // 160 SAR
     default_parts_cost_halalas: 0,
     icon: 'Smartphone',
-    sort_order: 15,
+    sort_order: 18,
     active: true,
   },
   {
@@ -231,7 +264,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 10000, // 100 SAR
     default_parts_cost_halalas: 0,
     icon: 'Signal',
-    sort_order: 16,
+    sort_order: 19,
     active: true,
   },
   {
@@ -240,9 +273,9 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     name_en: 'IMEI / Clean / Blacklist / iCloud Status Check',
     category: 'network_imei',
     default_price_halalas: 2000, // 20 SAR
-    default_parts_cost_halalas: 500, // 5 SAR API check cost
+    default_parts_cost_halalas: 0,
     icon: 'Search',
-    sort_order: 17,
+    sort_order: 20,
     active: true,
   },
 

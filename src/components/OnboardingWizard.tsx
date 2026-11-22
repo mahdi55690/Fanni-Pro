@@ -18,10 +18,16 @@ export const OnboardingWizard: React.FC = () => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Step 1: Shop & Technician details
-  const [shopName, setShopName] = useState('مركز الأفق لصيانة وبرمجة الجوال');
-  const [techName, setTechName] = useState('مهدي (فني سوفتوير)');
-  const [ownerWhatsApp, setOwnerWhatsApp] = useState('0501234567');
+  // Step 1: Shop & Technician details (pre-fill with existing saved profile if available)
+  const [shopName, setShopName] = useState(() => {
+    return (typeof window !== 'undefined' ? localStorage.getItem('fanni_shop_name') : null) || 'مركز الأفق لصيانة وبرمجة الجوال';
+  });
+  const [techName, setTechName] = useState(() => {
+    return (typeof window !== 'undefined' ? localStorage.getItem('fanni_tech_name') : null) || 'مهدي (فني سوفتوير)';
+  });
+  const [ownerWhatsApp, setOwnerWhatsApp] = useState(() => {
+    return (typeof window !== 'undefined' ? localStorage.getItem('fanni_owner_whatsapp') : null) || '0501234567';
+  });
   const [phoneError, setPhoneError] = useState('');
 
   // Step 2: Commission Rule

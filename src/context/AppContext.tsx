@@ -49,6 +49,102 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [shops, users, rules]);
 
+  // Request persistent storage in browser so IndexedDB is never evicted by OS
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+  }, []);
+
+  // Restore shop profile from localStorage backup if IndexedDB is ever empty
+  useEffect(() => {
+    async function restoreFromLocalStorage() {
+      if (shops && shops.length === 0) {
+        const savedName = localStorage.getItem('fanni_shop_name');
+        const savedPhone = localStorage.getItem('fanni_owner_whatsapp');
+        const savedTech = localStorage.getItem('fanni_tech_name');
+        const savedShopId = localStorage.getItem('fanni_shop_id') || `shop-${Date.now()}`;
+        const savedUserId = `user-${Date.now()}`;
+        const savedRuleId = `rule-${Date.now()}`;
+
+        if (savedName) {
+          const restoredShop: Shop = {
+            id: savedShopId,
+            name: savedName,
+            currency: 'SAR',
+            owner_whatsapp: savedPhone || '',
+            timezone: 'Asia/Riyadh',
+            vat_enabled: false,
+            vat_percentage: 15,
+            hijri_enabled: true,
+            numeral_system: 'western',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          const restoredUser: User = {
+            id: savedUserId,
+            shop_id: savedShopId,
+            name: savedTech || 'فني الصيانة',
+            role: 'technician',
+            active: true,
+            created_at: new Date().toISOString(),
+          };
+          const restoredRule: CommissionRule = {
+            id: savedRuleId,
+            shop_id: savedShopId,
+            name: '50% من صافي الربح',
+            base: 'net_profit',
+            calc_mode: 'on_collected',
+            rule_type: 'percentage',
+            percent: 50,
+            is_default: true,
+            created_at: new Date().toISOString(),
+          };
+          await db.transaction('rw', [db.shops, db.users, db.commissionRules], async () => {
+            await db.shops.put(restoredShop);
+            await db.users.put(restoredUser);
+            await db.commissionRules.put(restoredRule);
+          });
+        }
+      }
+    }
+    restoreFromLocalStorage();
+  }, [shops]);
+
+  // Auto-heal missing user or rule if shop exists
+  useEffect(() => {
+    async function autoHeal() {
+      if (shop && (!currentUser || !defaultRule)) {
+        if (!currentUser) {
+          const newUser: User = {
+            id: `user-${Date.now()}`,
+            shop_id: shop.id,
+            name: localStorage.getItem('fanni_tech_name') || 'فني الصيانة',
+            role: 'technician',
+            active: true,
+            created_at: new Date().toISOString(),
+          };
+          await db.users.put(newUser);
+        }
+        if (!defaultRule) {
+          const newRule: CommissionRule = {
+            id: `rule-${Date.now()}`,
+            shop_id: shop.id,
+            name: '50% من صافي الربح',
+            base: 'net_profit',
+            calc_mode: 'on_collected',
+            rule_type: 'percentage',
+            percent: 50,
+            is_default: true,
+            created_at: new Date().toISOString(),
+          };
+          await db.commissionRules.put(newRule);
+        }
+      }
+    }
+    autoHeal();
+  }, [shop, currentUser, defaultRule]);
+
   // Restore Supabase credentials from local shop entity if localStorage was cleared
   useEffect(() => {
     if (shop?.supabase_url && shop?.supabase_anon_key && !isSupabaseConfigured()) {
@@ -79,11 +175,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [shop?.id]);
 
-  // Automatically upgrade older hardware services to the comprehensive 23 software services
+  // Automatically upgrade older services to the comprehensive 26 software services and zero-out any old parts costs
   useEffect(() => {
     if (shop?.id && serviceTypes.length > 0) {
       const hasHardware = serviceTypes.some((s) => s.id === 'srv-screen-replacement' || s.id === 'srv-battery-replacement');
-      if (hasHardware || serviceTypes.length < 15) {
+      const hasOldPartsCosts = serviceTypes.some((s) => (s.default_parts_cost_halalas || 0) > 0);
+      const isMissingNewServices = !serviceTypes.some((s) => s.id === 'srv-create-gmail' || s.id === 'srv-create-icloud' || s.id === 'srv-install-apps-setup');
+
+      if (hasHardware || hasOldPartsCosts || isMissingNewServices || serviceTypes.length < DEFAULT_SERVICE_TYPES.length) {
         upgradeToSoftwareServices(shop.id).catch((err) => console.error('Error upgrading software services:', err));
       }
     }
@@ -152,6 +251,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await db.serviceTypes.bulkPut(shopServices);
     });
 
+    // Permanent localStorage fail-safe
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('fanni_shop_id', shopId);
+      localStorage.setItem('fanni_shop_name', newShop.name);
+      localStorage.setItem('fanni_owner_whatsapp', newShop.owner_whatsapp);
+      localStorage.setItem('fanni_tech_name', newUser.name);
+      localStorage.setItem('fanni_is_onboarded', 'true');
+    }
+
     if (loadDemo) {
       await loadDemoData(shopId, userId, snapshotRule(newRule));
     }
@@ -159,11 +267,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateShop = async (updates: Partial<Shop>) => {
     if (!shop) return;
-    const updated = {
+    const updated: Shop = {
+      ...shop,
       ...updates,
       updated_at: new Date().toISOString(),
     };
-    await db.shops.update(shop.id, updated);
+    await db.shops.put(updated);
+
+    // Keep localStorage in sync as permanent backup
+    if (typeof window !== 'undefined') {
+      if (updated.name) localStorage.setItem('fanni_shop_name', updated.name);
+      if (updated.owner_whatsapp) localStorage.setItem('fanni_owner_whatsapp', updated.owner_whatsapp);
+    }
+
+    // Enqueue cloud sync
+    await syncEngine.enqueueChange('shops', 'update', updated as unknown as Record<string, unknown>);
   };
 
   const upgradeServices = async () => {

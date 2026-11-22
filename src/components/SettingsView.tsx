@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { db } from '../db';
 import { loadDemoData, clearDemoData } from '../db/demoData';
@@ -54,6 +54,26 @@ export const SettingsView: React.FC = () => {
   const [calcMode, setCalcMode] = useState<CommissionCalcMode>(defaultRule?.calc_mode || 'on_collected');
 
   const [template, setTemplate] = useState(shop?.daily_template || DEFAULT_DAILY_TEMPLATE);
+
+  // Sync state whenever shop or defaultRule loads or updates from Dexie
+  useEffect(() => {
+    if (shop) {
+      setShopName(shop.name || '');
+      setOwnerWhatsApp(shop.owner_whatsapp || '');
+      setNumeralSystem(shop.numeral_system || 'western');
+      setHijriEnabled(shop.hijri_enabled || false);
+      setVatEnabled(shop.vat_enabled || false);
+      if (shop.daily_template) setTemplate(shop.daily_template);
+    }
+  }, [shop]);
+
+  useEffect(() => {
+    if (defaultRule) {
+      setBase(defaultRule.base || 'net_profit');
+      setPercent(defaultRule.percent ?? 50);
+      setCalcMode(defaultRule.calc_mode || 'on_collected');
+    }
+  }, [defaultRule]);
 
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
@@ -180,17 +200,39 @@ export const SettingsView: React.FC = () => {
     await db.serviceTypes.update(serviceId, { active: !currentActive });
   };
 
+  const normalizePhone = (raw: string): string => {
+    let p = raw.replace(/\D/g, '');
+    if (p.startsWith('05')) p = '966' + p.substring(1);
+    else if (p.startsWith('5')) p = '966' + p;
+    return p;
+  };
+
+  const handleSaveShopProfile = async () => {
+    if (!shop) return;
+    const cleanPhone = normalizePhone(ownerWhatsApp);
+    const validName = shopName.trim() || shop.name;
+    await updateShop({
+      name: validName,
+      owner_whatsapp: cleanPhone,
+    });
+    setOwnerWhatsApp(cleanPhone);
+    setSavedSuccess(true);
+    setTimeout(() => setSavedSuccess(false), 3000);
+  };
+
   const handleSaveSettings = async () => {
     if (!shop || !defaultRule) return;
 
+    const cleanPhone = normalizePhone(ownerWhatsApp);
     await updateShop({
-      name: shopName.trim(),
-      owner_whatsapp: ownerWhatsApp.replace(/\D/g, ''),
+      name: shopName.trim() || shop.name,
+      owner_whatsapp: cleanPhone,
       numeral_system: numeralSystem,
       hijri_enabled: hijriEnabled,
       vat_enabled: vatEnabled,
       daily_template: template,
     });
+    setOwnerWhatsApp(cleanPhone);
 
     await db.commissionRules.update(defaultRule.id, {
       base,
@@ -362,6 +404,17 @@ export const SettingsView: React.FC = () => {
               placeholder="05XXXXXXXX أو 9665XXXXXXXX"
               className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
             />
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={handleSaveShopProfile}
+              className="py-2 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+              حفظ بيانات المحل ورقم الواتساب
+            </button>
           </div>
 
           {/* Owner Read-Only Link */}
