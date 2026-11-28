@@ -260,18 +260,9 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
 
   const now = new Date().toISOString();
   
-  // Calculate negative commission
-  const returnResult = calculateCommission({
-    priceChargedHalalas: existing.price_charged_halalas,
-    discountHalalas: existing.discount_halalas,
-    partsCostHalalas: existing.parts_cost_halalas,
-    otherCostHalalas: existing.other_cost_halalas,
-    serverCostHalalas: existing.server_cost_halalas || 0,
-    serverCostPaidBy: existing.server_cost_paid_by || 'deduct_first',
-    amountPaidHalalas: existing.amount_paid_halalas,
-    isReturned: true,
-    rule: existing.commission_rule_snapshot,
-  });
+  // Calculate return reversals based on actual earned commission and recognized shop share
+  const reversedEarned = -Math.max(0, existing.earned_commission_halalas);
+  const reversedShopShare = -Math.max(0, existing.shop_share_halalas);
 
   const updatedJob: Job = {
     ...existing,
@@ -279,9 +270,10 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
     return_reason: reason,
     returned_at: now,
     updated_at: now,
-    earned_commission_halalas: returnResult.earnedCommissionHalalas,
+    commission_amount_halalas: 0,
+    earned_commission_halalas: reversedEarned,
     pending_commission_halalas: 0,
-    shop_share_halalas: returnResult.shopShareHalalas,
+    shop_share_halalas: reversedShopShare,
   };
 
   const auditEntry: AuditLog = {

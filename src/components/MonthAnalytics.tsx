@@ -22,14 +22,17 @@ import {
   Cpu,
 } from 'lucide-react';
 
+function getJobPrice(j: { price_charged_halalas: number; discount_halalas: number }) {
+  return j.price_charged_halalas - j.discount_halalas;
+}
+
 export const MonthAnalytics: React.FC = () => {
   const { shop } = useApp();
 
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
-
-  const [selectedMonth, setSelectedMonth] = useState(`${currentYear}-${currentMonth}`);
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
 
   const jobs = useLiveQuery(
     () =>
@@ -77,7 +80,7 @@ export const MonthAnalytics: React.FC = () => {
       return;
     }
 
-    const finalPrice = Math.max(0, jobPrice(j));
+    const finalPrice = Math.max(0, getJobPrice(j));
     const serverCost = j.server_cost_halalas || 0;
     const costs = Math.max(0, j.parts_cost_halalas + j.other_cost_halalas + serverCost);
     const net = Math.max(0, finalPrice - costs);
@@ -131,10 +134,6 @@ export const MonthAnalytics: React.FC = () => {
     srvData.revenueHalalas += finalPrice;
     serviceBreakdown.set(srvName, srvData);
   });
-
-  function jobPrice(j: { price_charged_halalas: number; discount_halalas: number }) {
-    return j.price_charged_halalas - j.discount_halalas;
-  }
 
   const chartData = Array.from(dailyMap.values()).sort((a, b) => parseInt(a.day, 10) - parseInt(b.day, 10));
 

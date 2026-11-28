@@ -87,15 +87,21 @@ export const CloseDayModal: React.FC<CloseDayModalProps> = ({
         </div>
 
         {/* Expected Cash in Drawer */}
-        <div className="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 text-center">
+        <div className={`border rounded-2xl p-4 text-center ${
+          expectedCashHalalas < 0 ? 'bg-rose-950/30 border-rose-500/30' : 'bg-slate-800/80 border border-slate-700'
+        }`}>
           <span className="block text-xs font-semibold text-slate-400 mb-1">
             النقد المتوقع في الصندوق (الكاش)
           </span>
-          <span className="text-2xl font-black text-emerald-400 font-mono">
+          <span className={`text-2xl font-black font-mono ${
+            expectedCashHalalas < 0 ? 'text-rose-400' : 'text-emerald-400'
+          }`}>
             {formatCurrency(expectedCashHalalas, { numeralSystem: shop?.numeral_system })}
           </span>
           <p className="text-[10px] text-slate-400 mt-1">
-            (مجموع النقد المحصل - المصروفات والسلف النقدية)
+            {expectedCashHalalas < 0
+              ? '(تنبيه: المصروفات والسلف النقدية تفوق مدخول الكاش لليوم - عجز صندوق)'
+              : '(مجموع النقد المحصل - المصروفات والسلف النقدية)'}
           </p>
         </div>
 

@@ -93,6 +93,19 @@ export const AdvancesAndExpenses: React.FC = () => {
     }
   };
 
+  const handleToggleSettleAdvance = async (id: string, currentSettled: boolean) => {
+    const now = new Date().toISOString();
+    const updates = {
+      settled: !currentSettled,
+      settled_at: !currentSettled ? now : undefined,
+    };
+    await db.advances.update(id, updates);
+    const updated = await db.advances.get(id);
+    if (updated) {
+      await syncEngine.enqueueChange('advances', 'update', updated as unknown as Record<string, unknown>);
+    }
+  };
+
   const handleDeleteExpense = async (id: string) => {
     if (window.confirm('هل أنت متأكد من حذف هذا المصروف؟')) {
       await db.expenses.delete(id);
@@ -210,19 +223,41 @@ export const AdvancesAndExpenses: React.FC = () => {
             ) : (
               <div className="space-y-2">
                 {advances.map((adv) => (
-                  <div key={adv.id} className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-750 flex items-center justify-between">
+                  <div key={adv.id} className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-750 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-bold text-white">{adv.note}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-white">{adv.note}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                          adv.settled
+                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        }`}>
+                          {adv.settled ? 'تمت التسوية' : 'معلقة (غير مسددة)'}
+                        </span>
+                      </div>
                       <div className="text-[10px] text-slate-400 font-mono mt-0.5">{adv.date}</div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800">
                       <span className="font-mono font-black text-sm text-rose-400">
                         {formatCurrency(adv.amount_halalas, { numeralSystem: shop?.numeral_system })}
                       </span>
                       <button
                         type="button"
+                        onClick={() => handleToggleSettleAdvance(adv.id, Boolean(adv.settled))}
+                        className={`text-[10px] px-2.5 py-1 rounded-lg border font-bold transition-colors ${
+                          adv.settled
+                            ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-750'
+                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                        }`}
+                        title={adv.settled ? 'إلغاء التسوية' : 'تأكيد التسوية والخصم'}
+                      >
+                        {adv.settled ? 'إلغاء التسوية' : 'تسوية السلفة'}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleDeleteAdvance(adv.id)}
                         className="text-slate-500 hover:text-rose-400 p-1"
+                        title="حذف السلفة"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

@@ -140,7 +140,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
   const cashAdvancesHalalas = advances.reduce((sum, a) => sum + a.amount_halalas, 0);
 
-  const expectedCashHalalas = Math.max(0, cashTotalHalalas - cashExpensesHalalas - cashAdvancesHalalas);
+  const expectedCashHalalas = cashTotalHalalas - cashExpensesHalalas - cashAdvancesHalalas;
 
   const handleReturnConfirm = async () => {
     if (!showReturnModal || !currentUser) return;

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -65,7 +65,24 @@ export default defineConfig({
       },
     }),
   ],
-  // @ts-expect-error vitest config
+  build: {
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes('node_modules/xlsx/')) {
+            return 'vendor-xlsx';
+          }
+          if (id.includes('node_modules/recharts/')) {
+            return 'vendor-charts';
+          }
+          if (id.includes('node_modules/dexie') || id.includes('node_modules/@supabase/')) {
+            return 'vendor-db';
+          }
+        },
+      },
+    },
+  },
   test: {
     globals: true,
     environment: 'node',

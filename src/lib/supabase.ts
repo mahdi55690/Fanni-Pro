@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const STORAGE_KEY_URL = 'fanni_supabase_url';
 const STORAGE_KEY_ANON = 'fanni_supabase_anon_key';
+const STORAGE_KEY_DISABLED = 'fanni_supabase_disabled';
 
 const inMemoryStore: Record<string, string> = {};
 
@@ -40,6 +41,12 @@ function removeStorageItem(key: string): void {
 }
 
 export function getSupabaseCredentials(): { url: string; anonKey: string } {
+  // If explicitly disabled/disconnected, do not fallback to Vite env variables
+  const isDisabled = getStorageItem(STORAGE_KEY_DISABLED) === 'true';
+  if (isDisabled) {
+    return { url: '', anonKey: '' };
+  }
+
   // Check localStorage first (runtime UI config), then fallback to Vite env variables
   const localUrl = getStorageItem(STORAGE_KEY_URL);
   const localKey = getStorageItem(STORAGE_KEY_ANON);
@@ -65,6 +72,7 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function saveSupabaseCredentials(url: string, anonKey: string): void {
+  removeStorageItem(STORAGE_KEY_DISABLED);
   if (url.trim()) {
     setStorageItem(STORAGE_KEY_URL, url.trim());
   } else {
@@ -79,6 +87,7 @@ export function saveSupabaseCredentials(url: string, anonKey: string): void {
 }
 
 export function clearSupabaseCredentials(): void {
+  setStorageItem(STORAGE_KEY_DISABLED, 'true');
   removeStorageItem(STORAGE_KEY_URL);
   removeStorageItem(STORAGE_KEY_ANON);
   _supabaseClient = null;

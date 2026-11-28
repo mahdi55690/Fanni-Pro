@@ -228,6 +228,23 @@ class SyncEngine {
     let pulledCount = 0;
 
     try {
+      // Get all locally pending changes in outbox queue to prevent overwriting un-synced edits
+      const pendingQueue = await db.syncQueue
+        .where('status')
+        .equals('pending')
+        .toArray();
+
+      const pendingIdsByTable = new Map<string, Set<string>>();
+      for (const item of pendingQueue) {
+        if (!pendingIdsByTable.has(item.table)) {
+          pendingIdsByTable.set(item.table, new Set());
+        }
+        const recordId = (item.payload?.id as string) || item.id;
+        if (recordId) {
+          pendingIdsByTable.get(item.table)!.add(recordId);
+        }
+      }
+
       // Pull recent jobs
       const { data: remoteJobs, error: jobsError } = await client
         .from('jobs')
@@ -237,8 +254,12 @@ class SyncEngine {
         .limit(100);
 
       if (!jobsError && remoteJobs && remoteJobs.length > 0) {
-        await db.jobs.bulkPut(remoteJobs);
-        pulledCount += remoteJobs.length;
+        const pendingJobs = pendingIdsByTable.get('jobs') || new Set();
+        const safeJobs = remoteJobs.filter((j) => !pendingJobs.has(j.id));
+        if (safeJobs.length > 0) {
+          await db.jobs.bulkPut(safeJobs);
+          pulledCount += safeJobs.length;
+        }
       }
 
       // Pull expenses
@@ -249,8 +270,12 @@ class SyncEngine {
         .limit(100);
 
       if (!expError && remoteExpenses && remoteExpenses.length > 0) {
-        await db.expenses.bulkPut(remoteExpenses);
-        pulledCount += remoteExpenses.length;
+        const pendingExpenses = pendingIdsByTable.get('expenses') || new Set();
+        const safeExpenses = remoteExpenses.filter((e) => !pendingExpenses.has(e.id));
+        if (safeExpenses.length > 0) {
+          await db.expenses.bulkPut(safeExpenses);
+          pulledCount += safeExpenses.length;
+        }
       }
 
       // Pull advances
@@ -261,8 +286,12 @@ class SyncEngine {
         .limit(100);
 
       if (!advError && remoteAdvances && remoteAdvances.length > 0) {
-        await db.advances.bulkPut(remoteAdvances);
-        pulledCount += remoteAdvances.length;
+        const pendingAdvances = pendingIdsByTable.get('advances') || new Set();
+        const safeAdvances = remoteAdvances.filter((a) => !pendingAdvances.has(a.id));
+        if (safeAdvances.length > 0) {
+          await db.advances.bulkPut(safeAdvances);
+          pulledCount += safeAdvances.length;
+        }
       }
 
       // Pull daily closes
@@ -273,8 +302,12 @@ class SyncEngine {
         .limit(50);
 
       if (!closeError && remoteCloses && remoteCloses.length > 0) {
-        await db.dailyCloses.bulkPut(remoteCloses);
-        pulledCount += remoteCloses.length;
+        const pendingCloses = pendingIdsByTable.get('daily_closes') || new Set();
+        const safeCloses = remoteCloses.filter((c) => !pendingCloses.has(c.id));
+        if (safeCloses.length > 0) {
+          await db.dailyCloses.bulkPut(safeCloses);
+          pulledCount += safeCloses.length;
+        }
       }
 
       // Pull service types

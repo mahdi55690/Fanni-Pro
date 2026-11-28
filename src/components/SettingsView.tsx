@@ -189,15 +189,23 @@ export const SettingsView: React.FC = () => {
     const halalas = sarToHalalas(editingPriceSAR);
     if (halalas > 0) {
       await db.serviceTypes.update(serviceId, { default_price_halalas: halalas });
+      const updatedSrv = await db.serviceTypes.get(serviceId);
+      if (updatedSrv) {
+        await syncEngine.enqueueChange('service_types', 'update', updatedSrv as unknown as Record<string, unknown>);
+      }
       setEditingServiceId(null);
       setEditingPriceSAR('');
-      setServicesFeedback('تم تحديث سعر الخدمة الافتراضي بنجاح');
+      setServicesFeedback('تم تحديث سعر الخدمة الافتراضي بنجاح ومزامنته بالسحابة');
       setTimeout(() => setServicesFeedback(null), 2500);
     }
   };
 
   const handleToggleServiceActive = async (serviceId: string, currentActive: boolean) => {
     await db.serviceTypes.update(serviceId, { active: !currentActive });
+    const updatedSrv = await db.serviceTypes.get(serviceId);
+    if (updatedSrv) {
+      await syncEngine.enqueueChange('service_types', 'update', updatedSrv as unknown as Record<string, unknown>);
+    }
   };
 
   const normalizePhone = (raw: string): string => {
@@ -234,12 +242,17 @@ export const SettingsView: React.FC = () => {
     });
     setOwnerWhatsApp(cleanPhone);
 
-    await db.commissionRules.update(defaultRule.id, {
+    const updatedRule = {
       base,
       percent,
       calc_mode: calcMode,
       name: `${percent}% من ${base === 'net_profit' ? 'صافي الربح' : 'الإجمالي'}`,
-    });
+    };
+    await db.commissionRules.update(defaultRule.id, updatedRule);
+    const fullRule = await db.commissionRules.get(defaultRule.id);
+    if (fullRule) {
+      await syncEngine.enqueueChange('commission_rules', 'update', fullRule as unknown as Record<string, unknown>);
+    }
 
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
