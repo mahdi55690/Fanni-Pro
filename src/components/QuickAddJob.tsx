@@ -6,7 +6,7 @@ import { createJob } from '../db/jobs';
 import { calculateCommission, snapshotRule } from '../utils/commission';
 import { formatCurrency, sarToHalalas } from '../utils/currency';
 import { getTodayDateString } from '../utils/date';
-import type { PaymentMethod, ServiceType, ServerCostPaidBy } from '../types';
+import type { PaymentMethod, ServiceType, ServerCostPaidBy, JobStatus } from '../types';
 import {
   Smartphone,
   Plus,
@@ -66,6 +66,7 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const [serverCost, setServerCost] = useState('0');
   const [serverPaidBy, setServerPaidBy] = useState<ServerCostPaidBy>('deduct_first');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [jobStatus, setJobStatus] = useState<JobStatus>('done');
   
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -211,6 +212,7 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
         serverCostHalalas: serverHalalas,
         serverCostPaidBy: serverPaidBy,
         paymentMethod,
+        status: jobStatus,
         ruleSnapshot: activeRuleSnapshot,
       });
 
@@ -722,6 +724,35 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
                 <Clock className="w-4 h-4" />
                 <span className="text-xs">آجل</span>
               </button>
+            </div>
+
+            {/* Job Execution Status (Done vs Pending Server) */}
+            <div className="pt-2 border-t border-slate-700/50 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-slate-300">حالة التنفيذ:</span>
+              <div className="flex bg-slate-900 rounded-xl p-1 border border-slate-700 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setJobStatus('done')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                    jobStatus === 'done'
+                      ? 'bg-emerald-500 text-slate-950 font-black'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  مكتمل ✅
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJobStatus('pending')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                    jobStatus === 'pending'
+                      ? 'bg-sky-500 text-slate-950 font-black'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  بانتظار السيرفر ⏳
+                </button>
+              </div>
             </div>
           </div>
 

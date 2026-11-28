@@ -258,5 +258,33 @@ describe('Commission Engine Unit Tests', () => {
       expect(jobDeductFirst40.shopShareHalalas).toBe(4800); // 48 SAR (60% of 80 SAR)
       expect(jobDeductFirst40.totalCostsHalalas).toBe(2000); // 20 SAR server cost
     });
+
+    it('does not create negative earned commission when returning an unpaid on_collected job', () => {
+      const returnedUnpaid = calculateCommission({
+        priceChargedHalalas: 10000,
+        amountPaidHalalas: 0,
+        isReturned: true,
+        rule: defaultRuleSnapshot,
+      });
+
+      expect(returnedUnpaid.earnedCommissionHalalas).toBe(0);
+      expect(returnedUnpaid.pendingCommissionHalalas).toBe(0);
+    });
+
+    it('preserves negative shop share when gross_price commission exceeds net profit', () => {
+      const gross50Rule: CommissionRuleSnapshot = {
+        ...defaultRuleSnapshot,
+        base: 'gross_price',
+        percent: 50,
+      };
+      const lossJob = calculateCommission({
+        priceChargedHalalas: 10000, // 100 SAR
+        partsCostHalalas: 8000,     // 80 SAR parts -> 20 SAR net
+        rule: gross50Rule,          // 50 SAR commission on gross -> -30 SAR shop share
+      });
+
+      expect(lossJob.nominalCommissionHalalas).toBe(5000);
+      expect(lossJob.shopShareHalalas).toBe(-3000);
+    });
   });
 });

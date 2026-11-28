@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { returnJob, settleUnpaidJob, deleteJob, updateJob } from '../db/jobs';
+import { returnJob, settleUnpaidJob, deleteJob, updateJob, completePendingJob } from '../db/jobs';
 import { formatCurrency, sarToHalalas } from '../utils/currency';
 import { calculateCommission } from '../utils/commission';
 import { getTodayDateString, formatArabicDate, formatHijriDate, formatTime } from '../utils/date';
@@ -24,6 +24,7 @@ import {
   Pencil,
   Server,
   X,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface TodayDashboardProps {
@@ -91,6 +92,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     [shop?.id, selectedDate]
   ) || [];
 
+  const settledPaymentsToday = useLiveQuery(
+    () => db.payments.where('date').equals(selectedDate).toArray(),
+    [selectedDate]
+  ) || [];
+
   // Compute live KPIs for this day
   let grossRevenueHalalas = 0;
   let totalCostsHalalas = 0;
@@ -134,6 +140,16 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     }
   }
 
+  // Include payments collected today for unpaid jobs created on earlier dates
+  const todayJobIds = new Set(jobs.map((j) => j.id));
+  for (const pay of settledPaymentsToday) {
+    if (!todayJobIds.has(pay.job_id)) {
+      if (pay.method === 'cash') cashTotalHalalas += pay.amount_halalas;
+      else if (pay.method === 'card') cardTotalHalalas += pay.amount_halalas;
+      else if (pay.method === 'transfer') transferTotalHalalas += pay.amount_halalas;
+    }
+  }
+
   const cashExpensesHalalas = expenses
     .filter((e) => e.paid_by === 'shop')
     .reduce((sum, e) => sum + e.amount_halalas, 0);
@@ -155,6 +171,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     setActiveJobAction(null);
   };
 
+  const handleCompletePending = async (jobId: string) => {
+    if (!currentUser) return;
+    await completePendingJob(jobId, currentUser.id);
+  };
+
   const handleDelete = async (jobId: string) => {
     if (!currentUser) return;
     if (window.confirm('هل أنت متأكد من حذف هذا العمل؟')) {
@@ -173,9 +194,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
   const handleSaveEdit = async () => {
     if (!editingJob || !currentUser) return;
-    const pCharged = sarToHalalas(parseFloat(editPrice) || 0);
-    const sCost = sarToHalalas(parseFloat(editServerCost) || 0);
-    const pCost = sarToHalalas(parseFloat(editPartsCost) || 0);
+    const pCharged = sarToHalalas(editPrice);
+    const sCost = sarToHalalas(editServerCost);
+    const pCost = sarToHalalas(editPartsCost);
 
     await updateJob({
       jobId: editingJob.id,
@@ -411,6 +432,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                   {jobs.map((job) => {
                     const srvName = serviceNameMap.get(job.service_type_id) || 'خدمة صيانة';
                     const isReturned = job.status === 'returned';
+                    const isPending = job.status === 'pending';
                     const isUnpaid = job.payment_method === 'unpaid';
 
                     return (
@@ -419,6 +441,8 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                         className={`hover:bg-slate-800/70 transition-colors ${
                           isReturned
                             ? 'bg-rose-950/20 text-rose-300'
+                            : isPending
+                            ? 'bg-sky-950/15'
                             : isUnpaid
                             ? 'bg-amber-950/15'
                             : ''
@@ -430,6 +454,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           {isReturned && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
                               مسترجع
+                            </span>
+                          )}
+                          {isPending && !isReturned && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                              بانتظار السيرفر ⏳
                             </span>
                           )}
                           {isUnpaid && !isReturned && (
@@ -486,6 +515,17 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                                     <span>تعديل</span>
                                   </button>
                                 )}
+                                {isPending && !isReturned && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCompletePending(job.id)}
+                                    title="تحديد العملية كمكتملة"
+                                    className="text-sky-400 hover:text-sky-300 font-bold text-[11px] flex items-center gap-0.5"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>إتمام</span>
+                                  </button>
+                                )}
                                 {isUnpaid && !isReturned && (
                                   <button
                                     type="button"
@@ -532,6 +572,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
               {jobs.map((job) => {
                 const srvName = serviceNameMap.get(job.service_type_id) || 'خدمة صيانة';
                 const isReturned = job.status === 'returned';
+                const isPending = job.status === 'pending';
                 const isUnpaid = job.payment_method === 'unpaid';
 
                 return (
@@ -540,6 +581,8 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     className={`p-3.5 rounded-2xl border transition-all ${
                       isReturned
                         ? 'bg-rose-950/20 border-rose-500/30 text-rose-300'
+                        : isPending
+                        ? 'bg-sky-950/20 border-sky-500/30'
                         : isUnpaid
                         ? 'bg-amber-950/20 border-amber-500/30'
                         : 'bg-slate-800/70 border-slate-700/80 hover:bg-slate-800'
@@ -556,6 +599,11 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                             {isReturned && (
                               <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
                                 مسترجع
+                              </span>
+                            )}
+                            {isPending && !isReturned && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">
+                                بانتظار السيرفر ⏳
                               </span>
                             )}
                             {isUnpaid && !isReturned && (
@@ -625,6 +673,16 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                                 <span>تعديل</span>
+                              </button>
+                            )}
+                            {isPending && !isReturned && (
+                              <button
+                                type="button"
+                                onClick={() => handleCompletePending(job.id)}
+                                className="text-sky-400 hover:text-sky-300 font-bold flex items-center gap-0.5"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>إتمام</span>
                               </button>
                             )}
                             {isUnpaid && !isReturned && (
@@ -752,9 +810,9 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
 
       {/* Edit Job & Server Cost Modal */}
       {editingJob && (() => {
-        const pChargedHalalas = sarToHalalas(parseFloat(editPrice) || 0);
-        const sCostHalalas = sarToHalalas(parseFloat(editServerCost) || 0);
-        const pCostHalalas = sarToHalalas(parseFloat(editPartsCost) || 0);
+        const pChargedHalalas = sarToHalalas(editPrice);
+        const sCostHalalas = sarToHalalas(editServerCost);
+        const pCostHalalas = sarToHalalas(editPartsCost);
         const liveCalc = calculateCommission({
           priceChargedHalalas: pChargedHalalas,
           discountHalalas: editingJob.discount_halalas,

@@ -2,9 +2,15 @@
 // Handles integer halalas, sequential numbering, audit logs, and commission snapshots.
 
 import { db } from './index';
-import type { Job, CommissionRuleSnapshot, PaymentMethod, DailyClose, AuditLog, ServerCostPaidBy } from '../types';
+import type { Job, CommissionRuleSnapshot, PaymentMethod, DailyClose, AuditLog, ServerCostPaidBy, JobStatus, Payment } from '../types';
 import { calculateCommission } from '../utils/commission';
 import { syncEngine } from '../services/syncEngine';
+import { getTodayDateString } from '../utils/date';
+
+const generateId = (prefix: string) =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `${prefix}-${crypto.randomUUID()}`
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export interface CreateJobInput {
   shopId: string;
@@ -24,6 +30,7 @@ export interface CreateJobInput {
   serverCostHalalas?: number;
   serverCostPaidBy?: ServerCostPaidBy;
   paymentMethod: PaymentMethod;
+  status?: JobStatus;
   ruleSnapshot: CommissionRuleSnapshot;
 }
 
@@ -46,6 +53,7 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     serverCostHalalas = 0,
     serverCostPaidBy = 'deduct_first',
     paymentMethod,
+    status = 'done',
     ruleSnapshot,
   } = input;
 
@@ -75,7 +83,7 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
   const maxDailyNumber = existingJobsToday.reduce((max, j) => Math.max(max, j.daily_number || 0), 0);
   const dailyNumber = maxDailyNumber + 1;
 
-  const jobId = `job-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const jobId = generateId('job');
   const now = new Date().toISOString();
 
   const newJob: Job = {
@@ -101,7 +109,7 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     server_cost_paid_by: serverCostHalalas > 0 ? serverCostPaidBy : undefined,
     amount_paid_halalas: amountPaidHalalas,
     payment_method: paymentMethod,
-    status: 'done',
+    status,
     commission_rule_snapshot: ruleSnapshot,
     commission_amount_halalas: commResult.nominalCommissionHalalas,
     earned_commission_halalas: commResult.earnedCommissionHalalas,
@@ -111,7 +119,7 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
   };
 
   const auditEntry: AuditLog = {
-    id: `audit-${Date.now()}`,
+    id: generateId('audit'),
     shop_id: shopId,
     user_id: technicianId,
     entity: 'job',
@@ -207,7 +215,7 @@ export async function updateJob(input: UpdateJobInput): Promise<Job | null> {
   };
 
   const auditEntry: AuditLog = {
-    id: `audit-${Date.now()}`,
+    id: generateId('audit'),
     shop_id: existing.shop_id,
     user_id: input.userId,
     entity: 'job',
@@ -233,7 +241,7 @@ export async function deleteJob(jobId: string, userId: string): Promise<Job | nu
 
   const now = new Date().toISOString();
   const auditEntry: AuditLog = {
-    id: `audit-${Date.now()}`,
+    id: generateId('audit'),
     shop_id: existing.shop_id,
     user_id: userId,
     entity: 'job',
@@ -277,7 +285,7 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
   };
 
   const auditEntry: AuditLog = {
-    id: `audit-${Date.now()}`,
+    id: generateId('audit'),
     shop_id: existing.shop_id,
     user_id: userId,
     entity: 'job',
@@ -300,6 +308,39 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
   return updatedJob;
 }
 
+export async function completePendingJob(jobId: string, userId: string): Promise<Job | null> {
+  const existing = await db.jobs.get(jobId);
+  if (!existing || existing.locked) return null;
+
+  const now = new Date().toISOString();
+  const updatedJob: Job = {
+    ...existing,
+    status: 'done',
+    updated_at: now,
+  };
+
+  const auditEntry: AuditLog = {
+    id: generateId('audit'),
+    shop_id: existing.shop_id,
+    user_id: userId,
+    entity: 'job',
+    entity_id: jobId,
+    action: 'update',
+    before_json: existing as unknown as Record<string, unknown>,
+    after_json: updatedJob as unknown as Record<string, unknown>,
+    reason: 'اكتمال تنفيذ العملية',
+    at: now,
+  };
+
+  await db.transaction('rw', [db.jobs, db.auditLogs], async () => {
+    await db.jobs.put(updatedJob);
+    await db.auditLogs.put(auditEntry);
+  });
+
+  await syncEngine.enqueueChange('jobs', 'update', updatedJob as unknown as Record<string, unknown>);
+  return updatedJob;
+}
+
 export async function settleUnpaidJob(
   jobId: string,
   method: 'cash' | 'card' | 'transfer',
@@ -309,6 +350,7 @@ export async function settleUnpaidJob(
   if (!existing) return null;
 
   const now = new Date().toISOString();
+  const collectionDate = getTodayDateString();
   const finalPrice = Math.max(0, existing.price_charged_halalas - existing.discount_halalas);
 
   const commResult = calculateCommission({
@@ -333,8 +375,17 @@ export async function settleUnpaidJob(
     updated_at: now,
   };
 
+  const paymentEntry: Payment = {
+    id: generateId('pay'),
+    job_id: jobId,
+    amount_halalas: finalPrice,
+    method,
+    date: collectionDate,
+    created_at: now,
+  };
+
   const auditEntry: AuditLog = {
-    id: `audit-${Date.now()}`,
+    id: generateId('audit'),
     shop_id: existing.shop_id,
     user_id: userId,
     entity: 'job',
@@ -342,17 +393,19 @@ export async function settleUnpaidJob(
     action: 'update',
     before_json: existing as unknown as Record<string, unknown>,
     after_json: updatedJob as unknown as Record<string, unknown>,
-    reason: `تسديد الحساب الآجل بواسطة ${method === 'cash' ? 'نقدي' : method === 'card' ? 'شبكة' : 'تحويل'}`,
+    reason: `تسديد الحساب الآجل بواسطة ${method === 'cash' ? 'نقدي' : method === 'card' ? 'شبكة' : 'تحويل'} بتاريخ ${collectionDate}`,
     at: now,
   };
 
-  await db.transaction('rw', [db.jobs, db.auditLogs], async () => {
+  await db.transaction('rw', [db.jobs, db.payments, db.auditLogs], async () => {
     await db.jobs.put(updatedJob);
+    await db.payments.put(paymentEntry);
     await db.auditLogs.put(auditEntry);
   });
 
-  // Enqueue for cloud sync
+  // Enqueue both job update and payment record for cloud sync
   await syncEngine.enqueueChange('jobs', 'update', updatedJob as unknown as Record<string, unknown>);
+  await syncEngine.enqueueChange('payments', 'insert', paymentEntry as unknown as Record<string, unknown>);
 
   return updatedJob;
 }
@@ -382,6 +435,8 @@ export async function saveDailyClose(closeData: {
     report_shared_at: now,
   };
 
+  const lockedJobs: Job[] = [];
+
   // Lock all jobs for this date
   await db.transaction('rw', [db.dailyCloses, db.jobs, db.auditLogs], async () => {
     await db.dailyCloses.put(record);
@@ -393,12 +448,14 @@ export async function saveDailyClose(closeData: {
 
     for (const job of jobs) {
       if (!job.locked) {
-        await db.jobs.update(job.id, { locked: true, updated_at: now });
+        const updated = { ...job, locked: true, updated_at: now };
+        await db.jobs.put(updated);
+        lockedJobs.push(updated);
       }
     }
 
     await db.auditLogs.put({
-      id: `audit-${Date.now()}`,
+      id: generateId('audit'),
       shop_id: closeData.shopId,
       user_id: closeData.closedBy,
       entity: 'daily_close',
@@ -409,8 +466,11 @@ export async function saveDailyClose(closeData: {
     });
   });
 
-  // Enqueue for cloud sync
+  // Enqueue daily close and newly locked jobs for cloud sync
   await syncEngine.enqueueChange('daily_closes', 'insert', record as unknown as Record<string, unknown>);
+  for (const job of lockedJobs) {
+    await syncEngine.enqueueChange('jobs', 'update', job as unknown as Record<string, unknown>);
+  }
 
   return record;
 }

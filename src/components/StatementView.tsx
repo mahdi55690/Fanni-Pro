@@ -69,7 +69,12 @@ export const StatementView: React.FC = () => {
     }
   });
 
-  const totalAdvancesHalalas = advances.reduce((sum, a) => sum + a.amount_halalas, 0);
+  const totalAdvancesHalalas = advances
+    .filter((a) => !a.settled)
+    .reduce((sum, a) => sum + a.amount_halalas, 0);
+  const totalSettledAdvancesHalalas = advances
+    .filter((a) => a.settled)
+    .reduce((sum, a) => sum + a.amount_halalas, 0);
   const totalDeductedExpensesHalalas = expenses.reduce((sum, e) => sum + e.amount_halalas, 0);
 
   const netDueToTechnicianHalalas =
@@ -253,9 +258,16 @@ export const StatementView: React.FC = () => {
               <MinusCircle className="w-4 h-4 text-rose-400" />
               سجل السلفيات المأخوذة خلال الشهر ({advances.length})
             </h2>
-            <span className="text-xs text-rose-300 font-mono font-bold">
-              مجموع: {formatCurrency(totalAdvancesHalalas, { numeralSystem: shop?.numeral_system })}
-            </span>
+            <div className="flex items-center gap-3 text-xs font-mono font-bold">
+              <span className="text-rose-300">
+                تُخصم الآن: {formatCurrency(totalAdvancesHalalas, { numeralSystem: shop?.numeral_system })}
+              </span>
+              {totalSettledAdvancesHalalas > 0 && (
+                <span className="text-emerald-400 text-[11px]">
+                  (مسواة مسبقاً: {formatCurrency(totalSettledAdvancesHalalas, { numeralSystem: shop?.numeral_system })})
+                </span>
+              )}
+            </div>
           </div>
 
           {advances.length === 0 ? (
@@ -265,10 +277,17 @@ export const StatementView: React.FC = () => {
               {advances.map((adv) => (
                 <div key={adv.id} className="p-3 rounded-xl bg-slate-900/60 border border-slate-750 flex items-center justify-between text-xs">
                   <div>
-                    <span className="font-bold text-slate-200 block">{adv.note || 'سلفة نقدية'}</span>
-                    <span className="text-[10px] text-slate-400">{adv.date}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-slate-200">{adv.note || 'سلفة نقدية'}</span>
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                        adv.settled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'
+                      }`}>
+                        {adv.settled ? 'تمت التسوية' : 'تُخصم'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 block mt-0.5">{adv.date}</span>
                   </div>
-                  <strong className="font-mono text-rose-400 text-sm">
+                  <strong className={`font-mono text-sm ${adv.settled ? 'text-slate-500 line-through' : 'text-rose-400'}`}>
                     {formatCurrency(adv.amount_halalas, { numeralSystem: shop?.numeral_system })}
                   </strong>
                 </div>

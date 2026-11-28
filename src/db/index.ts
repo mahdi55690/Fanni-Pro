@@ -174,7 +174,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 8000, // 80 SAR
     default_parts_cost_halalas: 0,
     icon: 'Terminal',
-    sort_order: 8,
+    sort_order: 11,
     active: true,
   },
   {
@@ -185,7 +185,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 9000, // 90 SAR
     default_parts_cost_halalas: 0,
     icon: 'RotateCcw',
-    sort_order: 9,
+    sort_order: 12,
     active: true,
   },
   {
@@ -196,7 +196,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 15000, // 150 SAR
     default_parts_cost_halalas: 0,
     icon: 'Zap',
-    sort_order: 10,
+    sort_order: 13,
     active: true,
   },
   {
@@ -207,7 +207,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 5000, // 50 SAR
     default_parts_cost_halalas: 0,
     icon: 'RefreshCw',
-    sort_order: 11,
+    sort_order: 14,
     active: true,
   },
   {
@@ -218,7 +218,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 8000, // 80 SAR
     default_parts_cost_halalas: 0,
     icon: 'Download',
-    sort_order: 12,
+    sort_order: 15,
     active: true,
   },
   {
@@ -229,7 +229,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 6000, // 60 SAR
     default_parts_cost_halalas: 0,
     icon: 'Globe',
-    sort_order: 13,
+    sort_order: 16,
     active: true,
   },
 
@@ -288,7 +288,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 10000, // 100 SAR
     default_parts_cost_halalas: 0,
     icon: 'Laptop',
-    sort_order: 18,
+    sort_order: 21,
     active: true,
   },
   {
@@ -299,7 +299,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 5000, // 50 SAR
     default_parts_cost_halalas: 0,
     icon: 'AlertTriangle',
-    sort_order: 19,
+    sort_order: 22,
     active: true,
   },
   {
@@ -310,7 +310,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 9000, // 90 SAR
     default_parts_cost_halalas: 0,
     icon: 'Unlock',
-    sort_order: 20,
+    sort_order: 23,
     active: true,
   },
 
@@ -323,7 +323,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 7000, // 70 SAR
     default_parts_cost_halalas: 0,
     icon: 'HardDrive',
-    sort_order: 21,
+    sort_order: 24,
     active: true,
   },
   {
@@ -334,7 +334,7 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 12000, // 120 SAR
     default_parts_cost_halalas: 0,
     icon: 'Database',
-    sort_order: 22,
+    sort_order: 25,
     active: true,
   },
   {
@@ -345,26 +345,44 @@ export const DEFAULT_SERVICE_TYPES: Omit<ServiceType, 'shop_id'>[] = [
     default_price_halalas: 7000, // 70 SAR
     default_parts_cost_halalas: 0,
     icon: 'Save',
-    sort_order: 23,
+    sort_order: 26,
     active: true,
   },
 ];
 
 /**
- * Upgrades or populates shop services with the comprehensive 23 software services
+ * Upgrades or populates shop services with the comprehensive 26 software services.
+ * Preserves custom prices on existing software services and deactivates legacy hardware ones safely without breaking FK links.
  */
-export async function upgradeToSoftwareServices(shopId: string): Promise<number> {
-  const newServices: ServiceType[] = DEFAULT_SERVICE_TYPES.map((s, idx) => ({
-    ...s,
-    shop_id: shopId,
-    sort_order: idx + 1,
-    created_at: new Date().toISOString(),
-  }));
+export async function upgradeToSoftwareServices(shopId: string): Promise<ServiceType[]> {
+  const existing = await db.serviceTypes.where('shop_id').equals(shopId).toArray();
+  const existingMap = new Map(existing.map((s) => [s.id, s]));
+  const now = new Date().toISOString();
 
-  await db.transaction('rw', db.serviceTypes, async () => {
-    await db.serviceTypes.where('shop_id').equals(shopId).delete();
-    await db.serviceTypes.bulkPut(newServices);
+  const newServices: ServiceType[] = DEFAULT_SERVICE_TYPES.map((s, idx) => {
+    const prev = existingMap.get(s.id);
+    return {
+      ...s,
+      shop_id: shopId,
+      default_price_halalas: prev ? prev.default_price_halalas : s.default_price_halalas,
+      default_parts_cost_halalas: 0,
+      active: prev ? prev.active : s.active,
+      sort_order: idx + 1,
+      created_at: prev?.created_at || now,
+    };
   });
 
-  return newServices.length;
+  // Deactivate legacy hardware or numbered services rather than deleting them (safe for foreign keys)
+  const defaultIds = new Set(DEFAULT_SERVICE_TYPES.map((s) => s.id));
+  const legacyToDeactivate: ServiceType[] = existing
+    .filter((s) => !defaultIds.has(s.id) && (s.active || (s.default_parts_cost_halalas || 0) > 0))
+    .map((s) => ({ ...s, active: false, default_parts_cost_halalas: 0 }));
+
+  const allToPersist = [...newServices, ...legacyToDeactivate];
+
+  await db.transaction('rw', db.serviceTypes, async () => {
+    await db.serviceTypes.bulkPut(allToPersist);
+  });
+
+  return allToPersist;
 }

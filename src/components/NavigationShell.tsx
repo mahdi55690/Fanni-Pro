@@ -25,7 +25,7 @@ import {
 export type ActiveTab = 'today' | 'quick_add' | 'month' | 'statement' | 'advances' | 'settings';
 
 export const NavigationShell: React.FC = () => {
-  const { shop, currentUser } = useApp();
+  const { shop, currentUser, defaultRule } = useApp();
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [reportModalDate, setReportModalDate] = useState<string | null>(null);
   const [isOwnerView, setIsOwnerView] = useState(false);
@@ -127,13 +127,13 @@ export const NavigationShell: React.FC = () => {
               </div>
             </div>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-              50%
+              {defaultRule?.percent ?? 50}%
             </span>
           </div>
 
           <div className="flex items-center justify-between px-1">
             <SyncStatusBadge onOpenSettings={() => setActiveTab('settings')} />
-            <span className="text-emerald-400 font-bold text-[10px]">V1.0</span>
+            <span className="text-emerald-400 font-bold text-[10px]">PWA</span>
           </div>
         </div>
       </aside>

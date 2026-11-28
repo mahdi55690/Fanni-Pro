@@ -197,17 +197,18 @@ export function calculateCommission(input: CommissionCalculationInput): Commissi
     ? (netProfitHalalas - nominalCommissionHalalas)
     : Math.max(0, netProfitHalalas - nominalCommissionHalalas);
 
-  // 5. Handle returns / cancellations
+  // 5. Handle returns / cancellations (normalize -0 to 0)
+  const neg = (n: number) => (n === 0 ? 0 : -n);
   if (isReturned) {
     return {
-      baseHalalas: -baseHalalas,
-      nominalCommissionHalalas: -nominalCommissionHalalas,
-      earnedCommissionHalalas: -earnedCommissionHalalas,
+      baseHalalas: neg(baseHalalas),
+      nominalCommissionHalalas: neg(nominalCommissionHalalas),
+      earnedCommissionHalalas: neg(earnedCommissionHalalas),
       pendingCommissionHalalas: 0,
-      shopShareHalalas: -shopShareHalalas,
-      finalPriceHalalas: -finalPriceHalalas,
-      netProfitHalalas: -netProfitHalalas,
-      totalCostsHalalas: -totalCostsHalalas,
+      shopShareHalalas: neg(shopShareHalalas),
+      finalPriceHalalas: neg(finalPriceHalalas),
+      netProfitHalalas: neg(netProfitHalalas),
+      totalCostsHalalas: neg(totalCostsHalalas),
     };
   }
 

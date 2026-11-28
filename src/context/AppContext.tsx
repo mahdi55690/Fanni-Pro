@@ -1,5 +1,5 @@
 // App Context & State Provider for Fanni Pro
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { db, DEFAULT_SERVICE_TYPES, upgradeToSoftwareServices } from '../db';
 import { loadDemoData } from '../db/demoData';
 import { snapshotRule } from '../utils/commission';
@@ -27,6 +27,11 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+const generateEntityId = (prefix: string) =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `${prefix}-${crypto.randomUUID()}`
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
@@ -63,9 +68,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const savedName = localStorage.getItem('fanni_shop_name');
         const savedPhone = localStorage.getItem('fanni_owner_whatsapp');
         const savedTech = localStorage.getItem('fanni_tech_name');
-        const savedShopId = localStorage.getItem('fanni_shop_id') || `shop-${Date.now()}`;
-        const savedUserId = `user-${Date.now()}`;
-        const savedRuleId = `rule-${Date.now()}`;
+        const savedShopId = localStorage.getItem('fanni_shop_id') || generateEntityId('shop');
+        const savedUserId = generateEntityId('user');
+        const savedRuleId = generateEntityId('rule');
 
         if (savedName) {
           const restoredShop: Shop = {
@@ -105,6 +110,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             await db.users.put(restoredUser);
             await db.commissionRules.put(restoredRule);
           });
+          await syncEngine.enqueueChange('shops', 'insert', restoredShop as unknown as Record<string, unknown>);
+          await syncEngine.enqueueChange('users', 'insert', restoredUser as unknown as Record<string, unknown>);
+          await syncEngine.enqueueChange('commission_rules', 'insert', restoredRule as unknown as Record<string, unknown>);
         }
       }
     }
@@ -117,7 +125,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (shop && (!currentUser || !defaultRule)) {
         if (!currentUser) {
           const newUser: User = {
-            id: `user-${Date.now()}`,
+            id: generateEntityId('user'),
             shop_id: shop.id,
             name: localStorage.getItem('fanni_tech_name') || 'فني الصيانة',
             role: 'technician',
@@ -125,10 +133,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             created_at: new Date().toISOString(),
           };
           await db.users.put(newUser);
+          await syncEngine.enqueueChange('users', 'insert', newUser as unknown as Record<string, unknown>);
         }
         if (!defaultRule) {
           const newRule: CommissionRule = {
-            id: `rule-${Date.now()}`,
+            id: generateEntityId('rule'),
             shop_id: shop.id,
             name: '50% من صافي الربح',
             base: 'net_profit',
@@ -139,6 +148,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             created_at: new Date().toISOString(),
           };
           await db.commissionRules.put(newRule);
+          await syncEngine.enqueueChange('commission_rules', 'insert', newRule as unknown as Record<string, unknown>);
         }
       }
     }
@@ -175,15 +185,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [shop?.id]);
 
+  const upgradedShopRef = useRef<string | null>(null);
+
   // Automatically upgrade older services to the comprehensive 26 software services and zero-out any old parts costs
   useEffect(() => {
-    if (shop?.id && serviceTypes.length > 0) {
+    if (shop?.id && serviceTypes.length > 0 && upgradedShopRef.current !== shop.id) {
       const hasHardware = serviceTypes.some((s) => s.id === 'srv-screen-replacement' || s.id === 'srv-battery-replacement');
       const hasOldPartsCosts = serviceTypes.some((s) => (s.default_parts_cost_halalas || 0) > 0);
       const isMissingNewServices = !serviceTypes.some((s) => s.id === 'srv-create-gmail' || s.id === 'srv-create-icloud' || s.id === 'srv-install-apps-setup');
 
       if (hasHardware || hasOldPartsCosts || isMissingNewServices || serviceTypes.length < DEFAULT_SERVICE_TYPES.length) {
-        upgradeToSoftwareServices(shop.id).catch((err) => console.error('Error upgrading software services:', err));
+        upgradedShopRef.current = shop.id;
+        upgradeToSoftwareServices(shop.id)
+          .then(async (updated) => {
+            for (const srv of updated) {
+              await syncEngine.enqueueChange('service_types', 'update', srv as unknown as Record<string, unknown>);
+            }
+          })
+          .catch((err) => console.error('Error upgrading software services:', err));
+      } else {
+        upgradedShopRef.current = shop.id;
       }
     }
   }, [shop?.id, serviceTypes]);
@@ -194,9 +215,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ruleData: Partial<CommissionRule>,
     loadDemo: boolean
   ) => {
-    const shopId = `shop-${Date.now()}`;
-    const userId = `user-${Date.now()}`;
-    const ruleId = `rule-${Date.now()}`;
+    const shopId = generateEntityId('shop');
+    const userId = generateEntityId('user');
+    const ruleId = generateEntityId('rule');
 
     const newShop: Shop = {
       id: shopId,
@@ -235,11 +256,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       created_at: new Date().toISOString(),
     };
 
-    // Pre-seed service types for this shop
+    // Pre-seed service types using canonical IDs so presets & upgrades stay consistent
     const shopServices: ServiceType[] = DEFAULT_SERVICE_TYPES.map((s, idx) => ({
       ...s,
-      id: `srv-${shopId}-${idx + 1}`,
+      id: s.id,
       shop_id: shopId,
+      sort_order: idx + 1,
       commission_rule_id: ruleId,
       created_at: new Date().toISOString(),
     }));
@@ -250,6 +272,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await db.commissionRules.put(newRule);
       await db.serviceTypes.bulkPut(shopServices);
     });
+
+    // Enqueue parent records in FK order so cloud sync succeeds immediately
+    await syncEngine.enqueueChange('shops', 'insert', newShop as unknown as Record<string, unknown>);
+    await syncEngine.enqueueChange('users', 'insert', newUser as unknown as Record<string, unknown>);
+    await syncEngine.enqueueChange('commission_rules', 'insert', newRule as unknown as Record<string, unknown>);
+    for (const srv of shopServices) {
+      await syncEngine.enqueueChange('service_types', 'insert', srv as unknown as Record<string, unknown>);
+    }
 
     // Permanent localStorage fail-safe
     if (typeof window !== 'undefined') {
@@ -286,7 +316,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const upgradeServices = async () => {
     if (!shop?.id) return;
-    await upgradeToSoftwareServices(shop.id);
+    const updated = await upgradeToSoftwareServices(shop.id);
+    for (const srv of updated) {
+      await syncEngine.enqueueChange('service_types', 'update', srv as unknown as Record<string, unknown>);
+    }
   };
 
   const refreshState = async () => {

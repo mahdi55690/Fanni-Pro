@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { db } from '../db';
+import { db, DEFAULT_SERVICE_TYPES } from '../db';
 import { loadDemoData, clearDemoData } from '../db/demoData';
 import { snapshotRule } from '../utils/commission';
 import { DEFAULT_DAILY_TEMPLATE } from '../utils/reports';
@@ -178,7 +178,7 @@ export const SettingsView: React.FC = () => {
   const handleUpgradeServices = async () => {
     try {
       await upgradeServices();
-      setServicesFeedback('تم تحديث قائمة خدمات السوفتوير بنجاح إلى 23 خدمة متخصصة وشاملة!');
+      setServicesFeedback(`تم تحديث قائمة خدمات السوفتوير بنجاح إلى ${DEFAULT_SERVICE_TYPES.length} خدمة متخصصة وشاملة!`);
       setTimeout(() => setServicesFeedback(null), 3500);
     } catch (err) {
       setServicesFeedback('تعذر تحديث الخدمات: ' + (err as Error).message);
@@ -863,13 +863,13 @@ export const SettingsView: React.FC = () => {
             </p>
           </div>
 
-          {/* Cloudflare Pages Deployment Note */}
+          {/* Hosting & Sync Security Note */}
           <div className="pt-2 border-t border-slate-700/60 flex items-center justify-between text-[11px] text-slate-400">
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-              جاهز للنشر المباشر على <strong>Cloudflare Pages</strong> (تم إعداد ملفات التوجيه <code>_redirects</code> والأمان <code>_headers</code>).
+              مستضاف مباشرة عبر <strong>Firebase Hosting</strong> ومتوافق مع <strong>Cloudflare Pages</strong>.
             </span>
-            <span className="font-mono text-[10px] text-slate-500">RLS Protected</span>
+            <span className="font-mono text-[10px] text-slate-500">Offline-First PWA</span>
           </div>
         </div>
 
@@ -892,7 +892,7 @@ export const SettingsView: React.FC = () => {
               className="py-2 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 text-xs font-black hover:opacity-95 flex items-center gap-2 shadow-sm self-start sm:self-auto"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              تحديث/استعادة الـ 23 خدمة القياسية
+              تحديث/استعادة الـ {DEFAULT_SERVICE_TYPES.length} خدمة القياسية
             </button>
           </div>
 

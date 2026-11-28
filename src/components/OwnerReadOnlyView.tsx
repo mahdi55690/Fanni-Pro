@@ -1,20 +1,42 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { formatCurrency } from '../utils/currency';
 import { getTodayDateString } from '../utils/date';
+import { syncEngine } from '../services/syncEngine';
+import { isSupabaseConfigured } from '../lib/supabase';
 import {
   Eye,
   Smartphone,
   Calendar,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 
 export const OwnerReadOnlyView: React.FC = () => {
   const { shop, currentUser, serviceTypes } = useApp();
   const todayStr = getTodayDateString();
   const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefreshFromCloud = useCallback(async () => {
+    if (!isSupabaseConfigured()) return;
+    setIsRefreshing(true);
+    try {
+      if (shop?.id) {
+        await syncEngine.pullRemoteChanges(shop.id);
+      } else {
+        await syncEngine.pullRemoteShop();
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [shop?.id]);
+
+  useEffect(() => {
+    void handleRefreshFromCloud();
+  }, [handleRefreshFromCloud, selectedDate]);
 
   const jobs = useLiveQuery(
     () =>
@@ -76,6 +98,18 @@ export const OwnerReadOnlyView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {isSupabaseConfigured() && (
+            <button
+              type="button"
+              onClick={handleRefreshFromCloud}
+              disabled={isRefreshing}
+              className="py-1.5 px-3 rounded-xl bg-slate-850 border border-slate-700 hover:bg-slate-800 text-xs text-emerald-400 font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+              title="تحديث البيانات مباشرة من السحابة"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>{isRefreshing ? 'جاري التحديث...' : 'تحديث'}</span>
+            </button>
+          )}
           <Calendar className="w-4 h-4 text-emerald-400" />
           <input
             type="date"
@@ -113,7 +147,7 @@ export const OwnerReadOnlyView: React.FC = () => {
               {formatCurrency(totalRevenueHalalas, { numeralSystem: shop?.numeral_system })}
             </div>
             <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-700/60">
-              التكاليف: <strong className="text-slate-300 font-mono">{formatCurrency(totalCostsHalalas)}</strong>
+              التكاليف: <strong className="text-slate-300 font-mono">{formatCurrency(totalCostsHalalas, { numeralSystem: shop?.numeral_system })}</strong>
             </div>
           </div>
 
@@ -123,7 +157,7 @@ export const OwnerReadOnlyView: React.FC = () => {
               {formatCurrency(totalTechCommissionHalalas, { numeralSystem: shop?.numeral_system })}
             </div>
             <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-700/60">
-              صافي الأرباح: <strong className="text-slate-200 font-mono">{formatCurrency(totalNetHalalas)}</strong>
+              صافي الأرباح: <strong className="text-slate-200 font-mono">{formatCurrency(totalNetHalalas, { numeralSystem: shop?.numeral_system })}</strong>
             </div>
           </div>
         </div>
@@ -136,8 +170,8 @@ export const OwnerReadOnlyView: React.FC = () => {
               <span className="font-bold text-slate-200">مطابقة الصندوق للكاش:</span>
             </div>
             <div className="flex items-center gap-4 font-mono text-slate-300 text-sm">
-              <span>المعدود: <strong className="text-white">{formatCurrency(dailyClose.counted_cash_halalas)}</strong></span>
-              <span>الفرق: <strong className={dailyClose.difference_halalas === 0 ? 'text-emerald-400' : 'text-rose-400'}>{formatCurrency(dailyClose.difference_halalas)}</strong></span>
+              <span>المعدود: <strong className="text-white">{formatCurrency(dailyClose.counted_cash_halalas, { numeralSystem: shop?.numeral_system })}</strong></span>
+              <span>الفرق: <strong className={dailyClose.difference_halalas === 0 ? 'text-emerald-400' : 'text-rose-400'}>{formatCurrency(dailyClose.difference_halalas, { numeralSystem: shop?.numeral_system })}</strong></span>
             </div>
           </div>
         )}
@@ -190,13 +224,13 @@ export const OwnerReadOnlyView: React.FC = () => {
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-200">
-                        {formatCurrency(j.price_charged_halalas - j.discount_halalas)}
+                        {formatCurrency(j.price_charged_halalas - j.discount_halalas, { numeralSystem: shop?.numeral_system })}
                       </td>
                       <td className="py-2.5 px-3 text-left font-mono font-bold text-white">
-                        {formatCurrency(j.shop_share_halalas)}
+                        {formatCurrency(j.shop_share_halalas, { numeralSystem: shop?.numeral_system })}
                       </td>
                       <td className="py-2.5 px-3 text-left font-mono text-emerald-400">
-                        {formatCurrency(j.earned_commission_halalas)}
+                        {formatCurrency(j.earned_commission_halalas, { numeralSystem: shop?.numeral_system })}
                       </td>
                     </tr>
                   ))}
