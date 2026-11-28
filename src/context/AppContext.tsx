@@ -166,13 +166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (shop?.id) {
       if (isSupabaseConfigured()) {
-        syncEngine.subscribeToRealtime(shop.id);
-        // On app startup, immediately process queued changes AND pull latest cloud updates
-        syncEngine.processQueue().then(() => {
-          return syncEngine.pullRemoteChanges(shop.id);
-        }).catch((err) => {
-          console.warn('Initial cloud sync check:', err);
-        });
+        syncEngine.startActiveSync(shop.id);
       }
     } else if (isSupabaseConfigured()) {
       // Local DB is empty, but Supabase is configured: try to download existing shop
@@ -181,7 +175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     }
     return () => {
-      syncEngine.unsubscribeFromRealtime();
+      syncEngine.stopActiveSync();
     };
   }, [shop?.id]);
 

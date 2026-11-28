@@ -75,4 +75,24 @@ describe('Sync Engine Offline Queue', () => {
     const state = syncEngine.getState();
     expect(state.status).toBe('unconfigured');
   });
+
+  it('sanitizes local-only fields from shop and user payloads before cloud upsert', () => {
+    // @ts-expect-error testing private helper
+    const cleanShop = syncEngine.sanitizePayload('shops', {
+      id: 'shop-1',
+      name: 'Test',
+      supabase_url: 'https://x.supabase.co',
+      supabase_anon_key: 'secret',
+      pin_hash: undefined,
+    });
+    expect(cleanShop).toEqual({ id: 'shop-1', name: 'Test' });
+
+    // @ts-expect-error testing private helper
+    const cleanUser = syncEngine.sanitizePayload('users', {
+      id: 'user-1',
+      name: 'Tech',
+      commission_rule_id: 'rule-1',
+    });
+    expect(cleanUser).toEqual({ id: 'user-1', name: 'Tech' });
+  });
 });

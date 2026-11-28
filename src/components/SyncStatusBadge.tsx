@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useSyncStatus } from '../hooks/useSyncStatus';
-import { Cloud, CloudOff, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Cloud, CloudOff, RefreshCw, AlertCircle } from 'lucide-react';
 
 interface SyncStatusBadgeProps {
   onOpenSettings?: () => void;
@@ -80,7 +80,7 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ onOpenSettings
     <button
       type="button"
       onClick={handleManualSync}
-      title="السحابة متزامنة بالكامل. انقر للمزامنة الفورية الآن."
+      title="المزامنة النشطة تعمل تلقائياً (انقر للمزامنة الفورية الآن)"
       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] text-emerald-400 transition-colors ${className}`}
     >
       {pendingCount > 0 ? (
@@ -90,8 +90,8 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ onOpenSettings
         </>
       ) : (
         <>
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          <span>متزامن مع السحابة</span>
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          <span>مزامنة نشطة</span>
         </>
       )}
     </button>

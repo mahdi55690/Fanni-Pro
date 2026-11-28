@@ -111,12 +111,11 @@ export const SettingsView: React.FC = () => {
       });
     }
     if (shop?.id && isSupabaseConfigured()) {
-      syncEngine.subscribeToRealtime(shop.id);
+      syncEngine.startActiveSync(shop.id);
       setIsSyncingNow(true);
       try {
-        await syncEngine.processQueue();
-        await syncEngine.pullRemoteChanges(shop.id);
-        setSyncFeedback('تم حفظ بيانات السحابة وبدء المزامنة الفورية بنجاح!');
+        const res = await syncEngine.syncAll(shop.id);
+        setSyncFeedback(`تم حفظ بيانات السحابة وتفعيل المزامنة النشطة (رفع: ${res.syncedCount} | سحب: ${res.pulledCount})!`);
       } catch (err) {
         setSyncFeedback('تم حفظ البيانات ولكن تعثر الاتصال: ' + (err as Error).message);
       } finally {
@@ -132,8 +131,9 @@ export const SettingsView: React.FC = () => {
     setIsSyncingNow(true);
     setSyncFeedback(null);
     try {
-      const res = await syncEngine.processQueue();
-      setSyncFeedback(`تمت المزامنة بنجاح! تم رفع ${res.syncedCount} عملية.`);
+      const res = shop?.id ? await syncEngine.pushAllLocalData(shop.id) : await syncEngine.processQueue();
+      const pullRes = shop?.id ? await syncEngine.pullRemoteChanges(shop.id) : { pulledCount: 0 };
+      setSyncFeedback(`تمت المزامنة الشاملة بنجاح! (تم رفع ${res.syncedCount} وسحب ${pullRes.pulledCount} سجل).`);
     } catch (err) {
       setSyncFeedback(`خطأ في المزامنة: ${(err as Error).message}`);
     } finally {
@@ -158,7 +158,7 @@ export const SettingsView: React.FC = () => {
 
   const handleDisconnectCloud = async () => {
     if (window.confirm('هل تريد فصل الاتصال بالسحابة والعودة للتخزين المحلي فقط؟')) {
-      syncEngine.unsubscribeFromRealtime();
+      syncEngine.stopActiveSync();
       clearSupabaseCredentials();
       syncEngine.recheckState();
       if (shop) {
@@ -821,7 +821,7 @@ export const SettingsView: React.FC = () => {
                     className="py-1.5 px-3 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-black flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? 'animate-spin' : ''}`} />
-                    مزامنة الآن (Push)
+                    مزامنة شاملة الآن (Push & Pull)
                   </button>
 
                   <button

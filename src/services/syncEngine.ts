@@ -23,6 +23,9 @@ class SyncEngine {
   private lastSyncAt: string | null = null;
   private error: string | null = null;
   private realtimeChannel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null = null;
+  private activeShopId: string | null = null;
+  private syncIntervalId: ReturnType<typeof setInterval> | null = null;
+  private visibilityHandler: (() => void) | null = null;
 
   private lastTimestamp = 0;
 
@@ -37,12 +40,28 @@ class SyncEngine {
     return this.lastTimestamp;
   }
 
+  /**
+   * Strips client-only fields so PostgreSQL / PostgREST never rejects unknown columns.
+   */
+  private sanitizePayload(table: string, payload: Record<string, unknown>): Record<string, unknown> {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(payload)) {
+      if (v === undefined) continue;
+      if (table === 'shops' && (k === 'supabase_url' || k === 'supabase_anon_key')) continue;
+      if (table === 'users' && k === 'commission_rule_id') continue;
+      clean[k] = v;
+    }
+    return clean;
+  }
+
   private setupNetworkListeners() {
     if (typeof window === 'undefined') return;
 
     window.addEventListener('online', () => {
       this.notifyListeners();
-      this.processQueue();
+      this.retryFailedItems()
+        .then(() => (this.activeShopId ? this.pullRemoteChanges(this.activeShopId) : undefined))
+        .catch(() => {});
     });
 
     window.addEventListener('offline', () => {
@@ -164,9 +183,10 @@ class SyncEngine {
           const { table, action, payload } = item;
 
           if (action === 'insert' || action === 'update') {
+            const cleanPayload = this.sanitizePayload(table, payload);
             const { error: upsertError } = await client
               .from(table)
-              .upsert(payload, { onConflict: 'id' });
+              .upsert(cleanPayload, { onConflict: 'id' });
 
             if (upsertError) {
               throw upsertError;
@@ -399,6 +419,142 @@ class SyncEngine {
   }
 
   /**
+   * Pushes all local shop records to Supabase in dependency order so an existing local DB bootstraps cleanly.
+   */
+  public async pushAllLocalData(shopId: string): Promise<{ syncedCount: number; errors: number }> {
+    if (!isSupabaseConfigured() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { syncedCount: 0, errors: 0 };
+    }
+    const client = getSupabaseClient();
+    if (!client || !shopId) return { syncedCount: 0, errors: 0 };
+
+    let syncedCount = 0;
+    let errors = 0;
+
+    try {
+      const shop = await db.shops.get(shopId);
+      const users = await db.users.where('shop_id').equals(shopId).toArray();
+      const rules = await db.commissionRules.where('shop_id').equals(shopId).toArray();
+      const services = await db.serviceTypes.where('shop_id').equals(shopId).toArray();
+      const jobs = await db.jobs.where('shop_id').equals(shopId).toArray();
+      const jobIds = new Set(jobs.map((j) => j.id));
+      const allPayments = await db.payments.toArray();
+      const payments = allPayments.filter((p) => jobIds.has(p.job_id));
+      const expenses = await db.expenses.where('shop_id').equals(shopId).toArray();
+      const advances = await db.advances.where('shop_id').equals(shopId).toArray();
+      const dailyCloses = await db.dailyCloses.where('shop_id').equals(shopId).toArray();
+
+      const steps: Array<{ table: string; rows: Record<string, unknown>[] }> = [
+        { table: 'shops', rows: shop ? [shop as unknown as Record<string, unknown>] : [] },
+        { table: 'users', rows: users as unknown as Record<string, unknown>[] },
+        { table: 'commission_rules', rows: rules as unknown as Record<string, unknown>[] },
+        { table: 'service_types', rows: services as unknown as Record<string, unknown>[] },
+        { table: 'jobs', rows: jobs as unknown as Record<string, unknown>[] },
+        { table: 'payments', rows: payments as unknown as Record<string, unknown>[] },
+        { table: 'expenses', rows: expenses as unknown as Record<string, unknown>[] },
+        { table: 'advances', rows: advances as unknown as Record<string, unknown>[] },
+        { table: 'daily_closes', rows: dailyCloses as unknown as Record<string, unknown>[] },
+      ];
+
+      for (const step of steps) {
+        if (step.rows.length === 0) continue;
+        const cleanRows = step.rows.map((r) => this.sanitizePayload(step.table, r));
+        const { error: upsertErr } = await client.from(step.table).upsert(cleanRows, { onConflict: 'id' });
+        if (upsertErr) {
+          errors++;
+          console.error(`Full push error on ${step.table}:`, upsertErr);
+        } else {
+          syncedCount += cleanRows.length;
+        }
+      }
+
+      if (errors === 0) {
+        const now = new Date().toISOString();
+        this.lastSyncAt = now;
+        this.error = null;
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('fanni_last_sync_at', now);
+        }
+        this.notifyListeners();
+      }
+    } catch (err) {
+      errors++;
+      console.error('Error in pushAllLocalData:', err);
+    }
+
+    return { syncedCount, errors };
+  }
+
+  /**
+   * Ensures the shop exists in Supabase before queuing/pushing child records.
+   */
+  public async ensureCloudBootstrapped(shopId: string): Promise<void> {
+    if (!isSupabaseConfigured() || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    const client = getSupabaseClient();
+    if (!client || !shopId) return;
+
+    try {
+      const { data, error } = await client.from('shops').select('id').eq('id', shopId).maybeSingle();
+      if (!error && !data) {
+        await this.pushAllLocalData(shopId);
+      }
+    } catch (err) {
+      console.warn('Cloud bootstrap check skipped:', err);
+    }
+  }
+
+  /**
+   * Bidirectional active sync: retries failed items, ensures shop exists, pushes queue, pulls remote changes.
+   */
+  public async syncAll(shopId?: string): Promise<{ syncedCount: number; pulledCount: number; errors: number }> {
+    const targetShopId = shopId || this.activeShopId;
+    if (!isSupabaseConfigured() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return { syncedCount: 0, pulledCount: 0, errors: 0 };
+    }
+    if (targetShopId) {
+      await this.ensureCloudBootstrapped(targetShopId);
+    }
+    await this.retryFailedItems();
+    const pushRes = await this.processQueue();
+    const pullRes = targetShopId ? await this.pullRemoteChanges(targetShopId) : { pulledCount: 0 };
+    return {
+      syncedCount: pushRes.syncedCount,
+      pulledCount: pullRes.pulledCount,
+      errors: pushRes.errors,
+    };
+  }
+
+  private async applyRealtimeChange(
+    tableName: string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    dexieTable: any,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    payload: any,
+    normalize?: (row: Record<string, unknown>) => Record<string, unknown>
+  ): Promise<void> {
+    try {
+      if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+        const incoming = payload.new as Record<string, unknown>;
+        const pendingItem = await db.syncQueue
+          .where('status')
+          .equals('pending')
+          .filter((item) => item.table === tableName && item.payload?.id === incoming.id)
+          .first();
+        if (!pendingItem) {
+          await dexieTable.put(normalize ? normalize(incoming) : incoming);
+        }
+      } else if (payload.eventType === 'DELETE') {
+        const oldId = (payload.old as Record<string, unknown>)?.id;
+        if (oldId) {
+          await dexieTable.delete(oldId);
+        }
+      }
+    } catch (err) {
+      console.warn(`Realtime apply error on ${tableName}:`, err);
+    }
+  }
+
+  /**
    * Subscribe to Supabase Realtime channel for live updates from other devices
    */
   public subscribeToRealtime(shopId: string): void {
@@ -412,46 +568,46 @@ class SyncEngine {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'jobs', filter: `shop_id=eq.${shopId}` },
-        async (payload) => {
-          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-            await db.jobs.put(payload.new as any);
-          } else if (payload.eventType === 'DELETE') {
-            await db.jobs.delete((payload.old as any).id);
-          }
-        }
+        (payload) => this.applyRealtimeChange('jobs', db.jobs, payload)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'payments' },
+        (payload) =>
+          this.applyRealtimeChange('payments', db.payments, payload, (row) => ({
+            ...row,
+            date: typeof row.date === 'string' ? row.date.slice(0, 10) : String(row.date || ''),
+          }))
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'expenses', filter: `shop_id=eq.${shopId}` },
-        async (payload) => {
-          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-            await db.expenses.put(payload.new as any);
-          } else if (payload.eventType === 'DELETE') {
-            await db.expenses.delete((payload.old as any).id);
-          }
-        }
+        (payload) => this.applyRealtimeChange('expenses', db.expenses, payload)
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'advances', filter: `shop_id=eq.${shopId}` },
-        async (payload) => {
-          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-            await db.advances.put(payload.new as any);
-          } else if (payload.eventType === 'DELETE') {
-            await db.advances.delete((payload.old as any).id);
-          }
-        }
+        (payload) => this.applyRealtimeChange('advances', db.advances, payload)
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'daily_closes', filter: `shop_id=eq.${shopId}` },
-        async (payload) => {
-          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-            await db.dailyCloses.put(payload.new as any);
-          } else if (payload.eventType === 'DELETE') {
-            await db.dailyCloses.delete((payload.old as any).id);
-          }
-        }
+        (payload) => this.applyRealtimeChange('daily_closes', db.dailyCloses, payload)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'service_types', filter: `shop_id=eq.${shopId}` },
+        (payload) => this.applyRealtimeChange('service_types', db.serviceTypes, payload)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'commission_rules', filter: `shop_id=eq.${shopId}` },
+        (payload) => this.applyRealtimeChange('commission_rules', db.commissionRules, payload)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shops', filter: `id=eq.${shopId}` },
+        (payload) => this.applyRealtimeChange('shops', db.shops, payload)
       )
       .subscribe();
   }
@@ -463,6 +619,71 @@ class SyncEngine {
         client.removeChannel(this.realtimeChannel);
       }
       this.realtimeChannel = null;
+    }
+  }
+
+  /**
+   * Starts full active bidirectional sync: Realtime WebSocket + 20s active polling heartbeat + tab visibility sync.
+   */
+  public startActiveSync(shopId: string): void {
+    if (!shopId || !isSupabaseConfigured()) return;
+    this.activeShopId = shopId;
+    this.subscribeToRealtime(shopId);
+
+    // Run initial bootstrap + two-way sync immediately
+    this.syncAll(shopId).catch((err) => {
+      console.warn('Initial active sync error:', err);
+    });
+
+    if (typeof window === 'undefined') return;
+
+    if (!this.syncIntervalId) {
+      this.syncIntervalId = setInterval(() => {
+        if (
+          this.activeShopId &&
+          isSupabaseConfigured() &&
+          navigator.onLine &&
+          document.visibilityState === 'visible' &&
+          !this.isProcessing
+        ) {
+          this.processQueue()
+            .then(() => (this.activeShopId ? this.pullRemoteChanges(this.activeShopId) : undefined))
+            .catch(() => {});
+        }
+      }, 20000);
+    }
+
+    if (!this.visibilityHandler) {
+      this.visibilityHandler = () => {
+        if (
+          document.visibilityState === 'visible' &&
+          this.activeShopId &&
+          isSupabaseConfigured() &&
+          navigator.onLine
+        ) {
+          this.processQueue()
+            .then(() => (this.activeShopId ? this.pullRemoteChanges(this.activeShopId) : undefined))
+            .catch(() => {});
+        }
+      };
+      document.addEventListener('visibilitychange', this.visibilityHandler);
+      window.addEventListener('focus', this.visibilityHandler);
+    }
+  }
+
+  public stopActiveSync(): void {
+    this.activeShopId = null;
+    this.unsubscribeFromRealtime();
+    if (this.syncIntervalId) {
+      clearInterval(this.syncIntervalId);
+      this.syncIntervalId = null;
+    }
+    if (this.visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', this.visibilityHandler);
+      }
+      this.visibilityHandler = null;
     }
   }
 
@@ -485,7 +706,9 @@ class SyncEngine {
     for (const item of failedItems) {
       await db.syncQueue.update(item.id, { status: 'pending', error: undefined });
     }
-    await this.processQueue();
+    if (failedItems.length > 0) {
+      await this.processQueue();
+    }
   }
 }
 

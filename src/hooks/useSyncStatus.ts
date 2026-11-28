@@ -41,7 +41,7 @@ export function useSyncStatus() {
   }, []);
 
   const syncNow = useCallback(async () => {
-    return await syncEngine.processQueue();
+    return await syncEngine.syncAll();
   }, []);
 
   const retryFailed = useCallback(async () => {
