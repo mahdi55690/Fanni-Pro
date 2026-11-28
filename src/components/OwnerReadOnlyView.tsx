@@ -219,7 +219,7 @@ export const OwnerReadOnlyView: React.FC = () => {
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-300">
-                            {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
+                            {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : j.payment_method === 'split' ? 'دفع مجزأ' : 'آجل'}
                           </span>
                         )}
                       </td>

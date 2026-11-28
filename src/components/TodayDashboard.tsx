@@ -52,16 +52,21 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   const [editServerPaidBy, setEditServerPaidBy] = useState<ServerCostPaidBy>('deduct_first');
   const [editPartsCost, setEditPartsCost] = useState<string>('0');
 
-  // Live queries for jobs and daily close on selectedDate
-  const jobs = useLiveQuery(
-    () =>
-      db.jobs
-        .where('shop_id')
-        .equals(shop?.id || '')
-        .filter((j) => j.date === selectedDate)
-        .sortBy('daily_number'),
-    [shop?.id, selectedDate]
+  // Live queries for all shop jobs, payments, and daily close
+  const allShopJobs = useLiveQuery(
+    () => db.jobs.where('shop_id').equals(shop?.id || '').toArray(),
+    [shop?.id]
   ) || [];
+
+  const jobs = allShopJobs
+    .filter((j) => j.date === selectedDate)
+    .sort((a, b) => (a.daily_number || 0) - (b.daily_number || 0));
+
+  const pendingJobsAllDates = allShopJobs
+    .filter((j) => j.status === 'pending')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  const allShopPayments = useLiveQuery(() => db.payments.toArray(), []) || [];
 
   const dailyClose = useLiveQuery(
     () =>
@@ -92,10 +97,14 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     [shop?.id, selectedDate]
   ) || [];
 
-  const settledPaymentsToday = useLiveQuery(
-    () => db.payments.where('date').equals(selectedDate).toArray(),
-    [selectedDate]
-  ) || [];
+  // Map payments by job_id for accurate split & deferred payment accounting
+  const paymentsByJobId = new Map<string, typeof allShopPayments>();
+  for (const pay of allShopPayments) {
+    const arr = paymentsByJobId.get(pay.job_id) || [];
+    arr.push(pay);
+    paymentsByJobId.set(pay.job_id, arr);
+  }
+  const allJobsById = new Map(allShopJobs.map((j) => [j.id, j]));
 
   // Compute live KPIs for this day
   let grossRevenueHalalas = 0;
@@ -129,25 +138,33 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
     pendingCommissionHalalas += job.pending_commission_halalas;
     shopShareHalalas += job.shop_share_halalas;
 
-    if (job.payment_method === 'unpaid') {
-      unpaidHalalas += finalPrice;
-    } else if (job.payment_method === 'cash') {
-      cashTotalHalalas += finalPrice;
-    } else if (job.payment_method === 'card') {
-      cardTotalHalalas += finalPrice;
-    } else if (job.payment_method === 'transfer') {
-      transferTotalHalalas += finalPrice;
+    const jobPayments = paymentsByJobId.get(job.id) || [];
+    if (jobPayments.length === 0) {
+      // Legacy / demo job without db.payments records
+      if (job.payment_method === 'unpaid') {
+        unpaidHalalas += finalPrice;
+      } else if (job.payment_method === 'cash') {
+        cashTotalHalalas += finalPrice;
+      } else if (job.payment_method === 'card') {
+        cardTotalHalalas += finalPrice;
+      } else if (job.payment_method === 'transfer') {
+        transferTotalHalalas += finalPrice;
+      }
+    } else {
+      const totalPaidForJob = jobPayments.reduce((sum, p) => sum + p.amount_halalas, 0);
+      unpaidHalalas += Math.max(0, finalPrice - totalPaidForJob);
     }
   }
 
-  // Include payments collected today for unpaid jobs created on earlier dates
-  const todayJobIds = new Set(jobs.map((j) => j.id));
-  for (const pay of settledPaymentsToday) {
-    if (!todayJobIds.has(pay.job_id)) {
-      if (pay.method === 'cash') cashTotalHalalas += pay.amount_halalas;
-      else if (pay.method === 'card') cardTotalHalalas += pay.amount_halalas;
-      else if (pay.method === 'transfer') transferTotalHalalas += pay.amount_halalas;
-    }
+  // Count actual payments received on selectedDate (handles split payments + deferred collections on their actual date)
+  for (const pay of allShopPayments) {
+    if (!pay.date.startsWith(selectedDate)) continue;
+    const parentJob = allJobsById.get(pay.job_id);
+    if (!parentJob || parentJob.status === 'returned') continue;
+
+    if (pay.method === 'cash') cashTotalHalalas += pay.amount_halalas;
+    else if (pay.method === 'card') cardTotalHalalas += pay.amount_halalas;
+    else if (pay.method === 'transfer') transferTotalHalalas += pay.amount_halalas;
   }
 
   const cashExpensesHalalas = expenses
@@ -174,6 +191,12 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
   const handleCompletePending = async (jobId: string) => {
     if (!currentUser) return;
     await completePendingJob(jobId, currentUser.id);
+  };
+
+  const handleCompleteAndNotify = async (job: Job) => {
+    if (!currentUser) return;
+    await completePendingJob(job.id, currentUser.id);
+    handleNotifyCustomerReady(job);
   };
 
   const handleDelete = async (jobId: string) => {
@@ -382,6 +405,66 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
         </div>
       </div>
 
+      {/* Cross-day Pending Server / In-Progress Jobs Queue */}
+      {pendingJobsAllDates.length > 0 && (
+        <div className="bg-sky-950/30 border border-sky-500/40 rounded-2xl p-4 mb-4 space-y-2.5 shadow-sm">
+          <div className="flex items-center justify-between pb-2 border-b border-sky-500/20">
+            <h2 className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-sky-400 animate-pulse" />
+              أجهزة قيد التنفيذ / بانتظار رد السيرفر ({pendingJobsAllDates.length})
+            </h2>
+            <span className="text-[10px] text-sky-400/80">تظهر هنا حتى يتم إنهاؤها</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {pendingJobsAllDates.map((pj) => {
+              const pSrvName = serviceNameMap.get(pj.service_type_id) || 'عمل سوفتوير';
+              const pPrice = Math.max(0, pj.price_charged_halalas - pj.discount_halalas);
+              return (
+                <div
+                  key={pj.id}
+                  className="p-3 rounded-xl bg-slate-900/80 border border-sky-500/30 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-white flex items-center gap-1.5">
+                      <span className="font-mono text-sky-400">#{pj.daily_number}</span>
+                      <span className="truncate">{pSrvName}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      {pj.device_brand} {pj.device_model} • {pj.date}
+                      {pj.customer_name ? ` • ${pj.customer_name}` : ''} •{' '}
+                      <strong className="text-slate-200 font-mono">
+                        {formatCurrency(pPrice, { numeralSystem: shop?.numeral_system })}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCompleteAndNotify(pj)}
+                      className="py-1.5 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] flex items-center gap-1 transition-colors"
+                      title="إنهاء العملية وإرسال إشعار واتساب للعميل"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>إنهاء وإشعار واتساب</span>
+                    </button>
+                    {!pj.locked && (
+                      <button
+                        type="button"
+                        onClick={() => handleCompletePending(pj.id)}
+                        className="py-1.5 px-2 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-750 text-sky-300 font-bold text-[11px]"
+                        title="تحديد كمكتمل فقط"
+                      >
+                        إتمام
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Jobs List Section */}
       <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-slate-700/60">
@@ -433,7 +516,12 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                     const srvName = serviceNameMap.get(job.service_type_id) || 'خدمة صيانة';
                     const isReturned = job.status === 'returned';
                     const isPending = job.status === 'pending';
-                    const isUnpaid = job.payment_method === 'unpaid';
+                    const finalJobPrice = Math.max(0, job.price_charged_halalas - job.discount_halalas);
+                    const remainingDue =
+                      job.payment_method === 'unpaid'
+                        ? finalJobPrice
+                        : Math.max(0, finalJobPrice - (job.amount_paid_halalas || 0));
+                    const isUnpaid = job.payment_method === 'unpaid' || remainingDue > 0;
 
                     return (
                       <tr
@@ -474,14 +562,15 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                             {job.payment_method === 'cash' && 'نقدي'}
                             {job.payment_method === 'card' && 'شبكة'}
                             {job.payment_method === 'transfer' && 'تحويل'}
+                            {job.payment_method === 'split' && 'دفع مجزأ'}
                             {job.payment_method === 'unpaid' && 'آجل'}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-left font-mono font-bold text-slate-200">
-                          {formatCurrency(job.price_charged_halalas - job.discount_halalas, { numeralSystem: shop?.numeral_system })}
+                          {formatCurrency(finalJobPrice, { numeralSystem: shop?.numeral_system })}
                         </td>
                         <td className="py-3 px-3 text-left font-mono font-bold text-emerald-400">
-                          {formatCurrency(isUnpaid ? job.pending_commission_halalas : job.earned_commission_halalas, { numeralSystem: shop?.numeral_system })}
+                          {formatCurrency(job.payment_method === 'unpaid' ? job.pending_commission_halalas : job.earned_commission_halalas, { numeralSystem: shop?.numeral_system })}
                         </td>
                         <td className="py-3 px-3 text-left font-mono text-slate-300">
                           {formatCurrency(job.shop_share_halalas, { numeralSystem: shop?.numeral_system })}
@@ -573,7 +662,12 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                 const srvName = serviceNameMap.get(job.service_type_id) || 'خدمة صيانة';
                 const isReturned = job.status === 'returned';
                 const isPending = job.status === 'pending';
-                const isUnpaid = job.payment_method === 'unpaid';
+                const finalJobPrice = Math.max(0, job.price_charged_halalas - job.discount_halalas);
+                const remainingDue =
+                  job.payment_method === 'unpaid'
+                    ? finalJobPrice
+                    : Math.max(0, finalJobPrice - (job.amount_paid_halalas || 0));
+                const isUnpaid = job.payment_method === 'unpaid' || remainingDue > 0;
 
                 return (
                   <div
@@ -648,6 +742,7 @@ export const TodayDashboard: React.FC<TodayDashboardProps> = ({
                           {job.payment_method === 'cash' && 'نقدي'}
                           {job.payment_method === 'card' && 'شبكة'}
                           {job.payment_method === 'transfer' && 'تحويل'}
+                          {job.payment_method === 'split' && 'دفع مجزأ'}
                           {job.payment_method === 'unpaid' && 'غير مدفوع'}
                         </span>
                       </div>

@@ -260,6 +260,27 @@ class SyncEngine {
           await db.jobs.bulkPut(safeJobs);
           pulledCount += safeJobs.length;
         }
+
+        // Pull payments linked to pulled jobs
+        const jobIds = remoteJobs.map((j) => j.id);
+        const { data: remotePayments, error: payError } = await client
+          .from('payments')
+          .select('*')
+          .in('job_id', jobIds);
+
+        if (!payError && remotePayments && remotePayments.length > 0) {
+          const pendingPayments = pendingIdsByTable.get('payments') || new Set();
+          const safePayments = remotePayments
+            .filter((p) => !pendingPayments.has(p.id))
+            .map((p) => ({
+              ...p,
+              date: typeof p.date === 'string' ? p.date.slice(0, 10) : String(p.date || ''),
+            }));
+          if (safePayments.length > 0) {
+            await db.payments.bulkPut(safePayments);
+            pulledCount += safePayments.length;
+          }
+        }
       }
 
       // Pull expenses

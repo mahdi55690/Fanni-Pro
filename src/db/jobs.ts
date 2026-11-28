@@ -12,6 +12,11 @@ const generateId = (prefix: string) =>
     ? `${prefix}-${crypto.randomUUID()}`
     : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+export interface SplitPaymentItem {
+  method: 'cash' | 'card' | 'transfer';
+  amountHalalas: number;
+}
+
 export interface CreateJobInput {
   shopId: string;
   technicianId: string;
@@ -30,6 +35,7 @@ export interface CreateJobInput {
   serverCostHalalas?: number;
   serverCostPaidBy?: ServerCostPaidBy;
   paymentMethod: PaymentMethod;
+  splitPayments?: SplitPaymentItem[];
   status?: JobStatus;
   ruleSnapshot: CommissionRuleSnapshot;
 }
@@ -53,12 +59,25 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     serverCostHalalas = 0,
     serverCostPaidBy = 'deduct_first',
     paymentMethod,
+    splitPayments = [],
     status = 'done',
     ruleSnapshot,
   } = input;
 
   const finalPriceHalalas = Math.max(0, priceChargedHalalas - discountHalalas);
-  const amountPaidHalalas = paymentMethod === 'unpaid' ? 0 : finalPriceHalalas;
+  const validSplits = splitPayments.filter((p) => p.amountHalalas > 0);
+
+  let amountPaidHalalas = 0;
+  if (paymentMethod === 'unpaid') {
+    amountPaidHalalas = 0;
+  } else if (paymentMethod === 'split') {
+    amountPaidHalalas = Math.min(
+      finalPriceHalalas,
+      validSplits.reduce((sum, p) => sum + p.amountHalalas, 0)
+    );
+  } else {
+    amountPaidHalalas = finalPriceHalalas;
+  }
 
   // Calculate commission
   const commResult = calculateCommission({
@@ -118,6 +137,29 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     locked: false,
   };
 
+  const paymentsToInsert: Payment[] = [];
+  if (paymentMethod === 'split') {
+    for (const chunk of validSplits) {
+      paymentsToInsert.push({
+        id: generateId('pay'),
+        job_id: jobId,
+        amount_halalas: chunk.amountHalalas,
+        method: chunk.method,
+        date,
+        created_at: now,
+      });
+    }
+  } else if (paymentMethod !== 'unpaid' && amountPaidHalalas > 0) {
+    paymentsToInsert.push({
+      id: generateId('pay'),
+      job_id: jobId,
+      amount_halalas: amountPaidHalalas,
+      method: paymentMethod,
+      date,
+      created_at: now,
+    });
+  }
+
   const auditEntry: AuditLog = {
     id: generateId('audit'),
     shop_id: shopId,
@@ -129,13 +171,19 @@ export async function createJob(input: CreateJobInput): Promise<Job> {
     at: now,
   };
 
-  await db.transaction('rw', [db.jobs, db.auditLogs], async () => {
+  await db.transaction('rw', [db.jobs, db.payments, db.auditLogs], async () => {
     await db.jobs.put(newJob);
+    if (paymentsToInsert.length > 0) {
+      await db.payments.bulkPut(paymentsToInsert);
+    }
     await db.auditLogs.put(auditEntry);
   });
 
-  // Enqueue for cloud sync
+  // Enqueue parent job first, then payment rows for cloud sync
   await syncEngine.enqueueChange('jobs', 'insert', newJob as unknown as Record<string, unknown>);
+  for (const pay of paymentsToInsert) {
+    await syncEngine.enqueueChange('payments', 'insert', pay as unknown as Record<string, unknown>);
+  }
 
   return newJob;
 }
@@ -177,7 +225,12 @@ export async function updateJob(input: UpdateJobInput): Promise<Job | null> {
     input.paymentMethod !== undefined ? input.paymentMethod : existing.payment_method;
 
   const finalPrice = Math.max(0, priceChargedHalalas - discountHalalas);
-  const amountPaidHalalas = paymentMethod === 'unpaid' ? 0 : finalPrice;
+  const amountPaidHalalas =
+    paymentMethod === 'unpaid'
+      ? 0
+      : paymentMethod === 'split'
+      ? Math.min(finalPrice, existing.amount_paid_halalas)
+      : finalPrice;
 
   const commResult = calculateCommission({
     priceChargedHalalas,
@@ -226,18 +279,59 @@ export async function updateJob(input: UpdateJobInput): Promise<Job | null> {
     at: now,
   };
 
-  await db.transaction('rw', [db.jobs, db.auditLogs], async () => {
+  const existingPayments = await db.payments.where('job_id').equals(input.jobId).toArray();
+  const paymentsToPut: Payment[] = [];
+  const paymentIdsToDelete: string[] = [];
+
+  if (paymentMethod !== 'split') {
+    if (paymentMethod === 'unpaid' || finalPrice <= 0) {
+      paymentIdsToDelete.push(...existingPayments.map((p) => p.id));
+    } else if (existingPayments.length === 1) {
+      paymentsToPut.push({
+        ...existingPayments[0],
+        amount_halalas: finalPrice,
+        method: paymentMethod,
+      });
+    } else {
+      paymentIdsToDelete.push(...existingPayments.map((p) => p.id));
+      paymentsToPut.push({
+        id: generateId('pay'),
+        job_id: input.jobId,
+        amount_halalas: finalPrice,
+        method: paymentMethod,
+        date: existing.date,
+        created_at: now,
+      });
+    }
+  }
+
+  await db.transaction('rw', [db.jobs, db.payments, db.auditLogs], async () => {
     await db.jobs.put(updatedJob);
+    if (paymentIdsToDelete.length > 0) {
+      await db.payments.bulkDelete(paymentIdsToDelete);
+    }
+    if (paymentsToPut.length > 0) {
+      await db.payments.bulkPut(paymentsToPut);
+    }
     await db.auditLogs.put(auditEntry);
   });
 
   await syncEngine.enqueueChange('jobs', 'update', updatedJob as unknown as Record<string, unknown>);
+  for (const pid of paymentIdsToDelete) {
+    await syncEngine.enqueueChange('payments', 'delete', { id: pid });
+  }
+  for (const pay of paymentsToPut) {
+    await syncEngine.enqueueChange('payments', 'insert', pay as unknown as Record<string, unknown>);
+  }
   return updatedJob;
 }
 
 export async function deleteJob(jobId: string, userId: string): Promise<Job | null> {
   const existing = await db.jobs.get(jobId);
   if (!existing) return null;
+
+  const existingPayments = await db.payments.where('job_id').equals(jobId).toArray();
+  const paymentIds = existingPayments.map((p) => p.id);
 
   const now = new Date().toISOString();
   const auditEntry: AuditLog = {
@@ -251,13 +345,19 @@ export async function deleteJob(jobId: string, userId: string): Promise<Job | nu
     at: now,
   };
 
-  await db.transaction('rw', [db.jobs, db.auditLogs], async () => {
+  await db.transaction('rw', [db.jobs, db.payments, db.auditLogs], async () => {
     await db.jobs.delete(jobId);
+    if (paymentIds.length > 0) {
+      await db.payments.bulkDelete(paymentIds);
+    }
     await db.auditLogs.put(auditEntry);
   });
 
   // Enqueue for cloud sync
   await syncEngine.enqueueChange('jobs', 'delete', { id: jobId, shop_id: existing.shop_id });
+  for (const pid of paymentIds) {
+    await syncEngine.enqueueChange('payments', 'delete', { id: pid });
+  }
 
   return existing;
 }
@@ -268,9 +368,11 @@ export async function returnJob(jobId: string, reason: string, userId: string): 
 
   const now = new Date().toISOString();
   
-  // Calculate return reversals based on actual earned commission and recognized shop share
-  const reversedEarned = -Math.max(0, existing.earned_commission_halalas);
-  const reversedShopShare = -Math.max(0, existing.shop_share_halalas);
+  // Calculate return reversals based on actual earned commission and recognized shop share (avoiding -0)
+  const rawEarned = Math.max(0, existing.earned_commission_halalas);
+  const rawShopShare = Math.max(0, existing.shop_share_halalas);
+  const reversedEarned = rawEarned === 0 ? 0 : -rawEarned;
+  const reversedShopShare = rawShopShare === 0 ? 0 : -rawShopShare;
 
   const updatedJob: Job = {
     ...existing,
@@ -352,6 +454,12 @@ export async function settleUnpaidJob(
   const now = new Date().toISOString();
   const collectionDate = getTodayDateString();
   const finalPrice = Math.max(0, existing.price_charged_halalas - existing.discount_halalas);
+  const alreadyPaid = existing.payment_method === 'unpaid' ? 0 : (existing.amount_paid_halalas || 0);
+  const remainingToCollect = Math.max(0, finalPrice - alreadyPaid);
+
+  if (remainingToCollect <= 0 && existing.payment_method !== 'unpaid') {
+    return existing;
+  }
 
   const commResult = calculateCommission({
     priceChargedHalalas: existing.price_charged_halalas,
@@ -365,9 +473,11 @@ export async function settleUnpaidJob(
     rule: existing.commission_rule_snapshot,
   });
 
+  const nextMethod: PaymentMethod = existing.payment_method === 'split' ? 'split' : method;
+
   const updatedJob: Job = {
     ...existing,
-    payment_method: method,
+    payment_method: nextMethod,
     amount_paid_halalas: finalPrice,
     earned_commission_halalas: commResult.earnedCommissionHalalas,
     pending_commission_halalas: 0,
@@ -378,7 +488,7 @@ export async function settleUnpaidJob(
   const paymentEntry: Payment = {
     id: generateId('pay'),
     job_id: jobId,
-    amount_halalas: finalPrice,
+    amount_halalas: remainingToCollect > 0 ? remainingToCollect : finalPrice,
     method,
     date: collectionDate,
     created_at: now,

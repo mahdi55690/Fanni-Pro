@@ -133,7 +133,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ date }) => {
                 </td>
                 <td className="border border-gray-300 p-1.5">{serviceMap.get(j.service_type_id) || 'صيانة'}</td>
                 <td className="border border-gray-300 p-1.5 text-center">
-                  {isReturned ? 'مسترجع' : j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
+                  {isReturned ? 'مسترجع' : j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : j.payment_method === 'split' ? 'دفع مجزأ' : 'آجل'}
                 </td>
                 <td className="border border-gray-300 p-1.5 text-center font-mono">
                   {formatCurrency(isReturned ? 0 : j.price_charged_halalas - j.discount_halalas, { numeralSystem: numSys })}

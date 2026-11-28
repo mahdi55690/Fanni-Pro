@@ -86,7 +86,7 @@ export const StatementView: React.FC = () => {
       'رقم العملية': `#${j.daily_number}`,
       'الجهاز': `${j.device_brand} ${j.device_model}`,
       'نوع الخدمة': serviceMap.get(j.service_type_id) || 'صيانة',
-      'طريقة الدفع': j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل',
+      'طريقة الدفع': j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : j.payment_method === 'split' ? 'دفع مجزأ' : 'آجل',
       'السعر (ر.س)': halalasToSar(j.price_charged_halalas - j.discount_halalas),
       'تكلفة السيرفر (ر.س)': halalasToSar(j.server_cost_halalas || 0),
       'التكلفة الإجمالية (ر.س)': halalasToSar(j.parts_cost_halalas + j.other_cost_halalas + (j.server_cost_halalas || 0)),
@@ -331,7 +331,7 @@ export const StatementView: React.FC = () => {
                     <td className="py-2.5 px-3 text-slate-300">{serviceMap.get(j.service_type_id) || 'صيانة'}</td>
                     <td className="py-2.5 px-3 text-center">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-300">
-                        {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : 'آجل'}
+                        {j.payment_method === 'cash' ? 'نقدي' : j.payment_method === 'card' ? 'شبكة' : j.payment_method === 'transfer' ? 'تحويل' : j.payment_method === 'split' ? 'دفع مجزأ' : 'آجل'}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-left font-mono font-bold text-slate-200">

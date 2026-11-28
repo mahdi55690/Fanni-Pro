@@ -60,6 +60,16 @@ export async function generateDailyReportData(shop: Shop, date: string): Promise
   const serviceTypes = await db.serviceTypes.where('shop_id').equals(shop.id).toArray();
   const serviceMap = new Map(serviceTypes.map((s) => [s.id, s.name_ar]));
 
+  const allShopJobs = await db.jobs.where('shop_id').equals(shop.id).toArray();
+  const jobsById = new Map(allShopJobs.map((j) => [j.id, j]));
+  const allPayments = await db.payments.toArray();
+  const paymentsByJobId = new Map<string, typeof allPayments>();
+  for (const pay of allPayments) {
+    const arr = paymentsByJobId.get(pay.job_id) || [];
+    arr.push(pay);
+    paymentsByJobId.set(pay.job_id, arr);
+  }
+
   let count = 0;
   let revenueHalalas = 0;
   let costsHalalas = 0;
@@ -91,13 +101,30 @@ export async function generateDailyReportData(shop: Shop, date: string): Promise
     commissionHalalas += job.earned_commission_halalas;
     shopShareHalalas += job.shop_share_halalas;
 
-    if (job.payment_method === 'cash') cashHalalas += finalPrice;
-    else if (job.payment_method === 'card') cardHalalas += finalPrice;
-    else if (job.payment_method === 'transfer') transferHalalas += finalPrice;
-    else if (job.payment_method === 'unpaid') unpaidHalalas += finalPrice;
+    const jobPayments = paymentsByJobId.get(job.id) || [];
+    if (jobPayments.length === 0) {
+      if (job.payment_method === 'cash') cashHalalas += finalPrice;
+      else if (job.payment_method === 'card') cardHalalas += finalPrice;
+      else if (job.payment_method === 'transfer') transferHalalas += finalPrice;
+      else if (job.payment_method === 'unpaid') unpaidHalalas += finalPrice;
+    } else {
+      const paidForJob = jobPayments.reduce((s, p) => s + p.amount_halalas, 0);
+      unpaidHalalas += Math.max(0, finalPrice - paidForJob);
+    }
 
     const srvName = serviceMap.get(job.service_type_id) || 'صيانة عامة';
     serviceCounts.set(srvName, (serviceCounts.get(srvName) || 0) + 1);
+  }
+
+  // Add all payments received on `date` (handles split and deferred collections on their actual date)
+  for (const pay of allPayments) {
+    if (!pay.date.startsWith(date)) continue;
+    const parentJob = jobsById.get(pay.job_id);
+    if (!parentJob || parentJob.status === 'returned') continue;
+
+    if (pay.method === 'cash') cashHalalas += pay.amount_halalas;
+    else if (pay.method === 'card') cardHalalas += pay.amount_halalas;
+    else if (pay.method === 'transfer') transferHalalas += pay.amount_halalas;
   }
 
   // Top 3 services

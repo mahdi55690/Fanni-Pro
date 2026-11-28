@@ -28,6 +28,7 @@ import {
   Search,
   Zap,
   Server,
+  Layers,
 } from 'lucide-react';
 
 interface QuickAddJobProps {
@@ -66,6 +67,9 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const [serverCost, setServerCost] = useState('0');
   const [serverPaidBy, setServerPaidBy] = useState<ServerCostPaidBy>('deduct_first');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [splitCash, setSplitCash] = useState('0');
+  const [splitCard, setSplitCard] = useState('0');
+  const [splitTransfer, setSplitTransfer] = useState('0');
   const [jobStatus, setJobStatus] = useState<JobStatus>('done');
   
   const [customerName, setCustomerName] = useState('');
@@ -148,7 +152,18 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
   const partsHalalas = sarToHalalas(partsCost);
   const otherHalalas = sarToHalalas(otherCost);
   const serverHalalas = sarToHalalas(serverCost);
-  const amountPaidHalalas = paymentMethod === 'unpaid' ? 0 : Math.max(0, priceHalalas - discountHalalas);
+  const finalPriceHalalas = Math.max(0, priceHalalas - discountHalalas);
+  const splitCashHalalas = sarToHalalas(splitCash);
+  const splitCardHalalas = sarToHalalas(splitCard);
+  const splitTransferHalalas = sarToHalalas(splitTransfer);
+  const splitTotalHalalas = splitCashHalalas + splitCardHalalas + splitTransferHalalas;
+  const splitRemainingHalalas = finalPriceHalalas - splitTotalHalalas;
+  const amountPaidHalalas =
+    paymentMethod === 'unpaid'
+      ? 0
+      : paymentMethod === 'split'
+      ? Math.min(finalPriceHalalas, splitTotalHalalas)
+      : finalPriceHalalas;
 
   const activeRuleSnapshot = defaultRule ? snapshotRule(defaultRule) : {
     id: 'temp-rule',
@@ -185,6 +200,16 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
       setError('قيمة الخصم لا يمكن أن تكون أكبر من أو تساوي سعر العمل');
       return;
     }
+    if (paymentMethod === 'split') {
+      if (splitTotalHalalas <= 0) {
+        setError('يرجى إدخال المبالغ المدفوعة في الدفع المجزأ أو اختيار آجل');
+        return;
+      }
+      if (splitTotalHalalas > finalPriceHalalas) {
+        setError('مجموع المبالغ المدفوعة في الدفع المجزأ يتجاوز السعر المطلوب بعد الخصم');
+        return;
+      }
+    }
     if (serverHalalas > (priceHalalas - discountHalalas)) {
       if (!window.confirm('تنبيه: تكلفة السيرفر أكبر من السعر المطلوب بعد الخصم. هل أنت متأكد من الحفظ بهذه التكلفة؟')) {
         return;
@@ -212,6 +237,14 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
         serverCostHalalas: serverHalalas,
         serverCostPaidBy: serverPaidBy,
         paymentMethod,
+        splitPayments:
+          paymentMethod === 'split'
+            ? [
+                { method: 'cash', amountHalalas: splitCashHalalas },
+                { method: 'card', amountHalalas: splitCardHalalas },
+                { method: 'transfer', amountHalalas: splitTransferHalalas },
+              ]
+            : undefined,
         status: jobStatus,
         ruleSnapshot: activeRuleSnapshot,
       });
@@ -221,6 +254,9 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
       if (repeat) {
         setNotes('');
         setDeviceModel('');
+        setSplitCash('0');
+        setSplitCard('0');
+        setSplitTransfer('0');
         setIsSubmitting(false);
       } else if (onCancel) {
         onCancel();
@@ -672,59 +708,156 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
               <CreditCard className="w-4 h-4 text-emerald-400" />
               طريقة استلام الحساب
             </label>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-5 gap-1.5">
               <button
                 type="button"
                 onClick={() => setPaymentMethod('cash')}
-                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
                   paymentMethod === 'cash'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
                 }`}
               >
                 <Banknote className="w-4 h-4" />
-                <span className="text-xs">نقدي</span>
+                <span className="text-[11px]">نقدي</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setPaymentMethod('card')}
-                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
                   paymentMethod === 'card'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
                 }`}
               >
                 <CreditCard className="w-4 h-4" />
-                <span className="text-xs">شبكة</span>
+                <span className="text-[11px]">شبكة</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setPaymentMethod('transfer')}
-                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
                   paymentMethod === 'transfer'
                     ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 font-bold'
                     : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
                 }`}
               >
                 <ArrowRightLeft className="w-4 h-4" />
-                <span className="text-xs">تحويل</span>
+                <span className="text-[11px]">تحويل</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('split');
+                  if (splitTotalHalalas === 0 && finalPriceHalalas > 0) {
+                    const half = Math.round(finalPriceHalalas / 2 / 100);
+                    const rest = (finalPriceHalalas - half * 100) / 100;
+                    setSplitCash(String(half));
+                    setSplitCard(String(rest));
+                    setSplitTransfer('0');
+                  }
+                }}
+                className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                  paymentMethod === 'split'
+                    ? 'bg-purple-500/20 border-purple-500 text-purple-300 font-bold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+                <span className="text-[11px]">مجزأ</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setPaymentMethod('unpaid')}
-                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
                   paymentMethod === 'unpaid'
                     ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
                     : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-750'
                 }`}
               >
                 <Clock className="w-4 h-4" />
-                <span className="text-xs">آجل</span>
+                <span className="text-[11px]">آجل</span>
               </button>
             </div>
+
+            {/* Split Payment Breakdown Drawer */}
+            {paymentMethod === 'split' && (
+              <div className="mt-2 p-3 rounded-xl bg-slate-900/90 border border-purple-500/30 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-purple-300">توزيع المبلغ ({formatCurrency(finalPriceHalalas, { numeralSystem: shop?.numeral_system })}):</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rem = Math.max(0, finalPriceHalalas - splitCashHalalas - splitTransferHalalas);
+                      setSplitCard(String(rem / 100));
+                    }}
+                    className="text-[10px] text-sky-400 hover:underline font-bold"
+                  >
+                    إكمال الباقي شبكة ⚡
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">نقدي (ر.س)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={splitCash === '0' ? '' : splitCash}
+                      onChange={(e) => setSplitCash(e.target.value === '' ? '0' : e.target.value)}
+                      placeholder="0"
+                      className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-lg p-2 text-xs text-white font-mono text-center focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">شبكة (ر.س)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={splitCard === '0' ? '' : splitCard}
+                      onChange={(e) => setSplitCard(e.target.value === '' ? '0' : e.target.value)}
+                      placeholder="0"
+                      className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg p-2 text-xs text-white font-mono text-center focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">تحويل (ر.س)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={splitTransfer === '0' ? '' : splitTransfer}
+                      onChange={(e) => setSplitTransfer(e.target.value === '' ? '0' : e.target.value)}
+                      placeholder="0"
+                      className="w-full bg-slate-950 border border-slate-700 focus:border-purple-500 rounded-lg p-2 text-xs text-white font-mono text-center focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800">
+                  <span className="text-slate-300">
+                    المحصل الآن: <strong className="font-mono text-emerald-400">{formatCurrency(splitTotalHalalas, { numeralSystem: shop?.numeral_system })}</strong>
+                  </span>
+                  {splitRemainingHalalas > 0 ? (
+                    <span className="text-amber-400 font-bold">
+                      متبقي آجل: <strong className="font-mono">{formatCurrency(splitRemainingHalalas, { numeralSystem: shop?.numeral_system })}</strong>
+                    </span>
+                  ) : splitRemainingHalalas < 0 ? (
+                    <span className="text-rose-400 font-bold">
+                      زيادة عن السعر: <strong className="font-mono">{formatCurrency(Math.abs(splitRemainingHalalas), { numeralSystem: shop?.numeral_system })}</strong>
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 font-bold">مسدد بالكامل ✅</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Job Execution Status (Done vs Pending Server) */}
             <div className="pt-2 border-t border-slate-700/50 flex items-center justify-between gap-2">
@@ -750,7 +883,7 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  بانتظار السيرفر ⏳
+                  قيد التنفيذ / بانتظار السيرفر ⏳
                 </button>
               </div>
             </div>
@@ -777,8 +910,10 @@ export const QuickAddJob: React.FC<QuickAddJobProps> = ({ onJobAdded, onCancel }
                     { numeralSystem: shop?.numeral_system }
                   )}
                 </span>
-                {paymentMethod === 'unpaid' && activeRuleSnapshot.calc_mode === 'on_collected' && (
-                  <span className="block text-[10px] text-amber-400 mt-1 font-bold">(معلقة حتى السداد)</span>
+                {previewResult.pendingCommissionHalalas > 0 && activeRuleSnapshot.calc_mode === 'on_collected' && (
+                  <span className="block text-[10px] text-amber-400 mt-1 font-bold">
+                    (معلقة حتى السداد: {formatCurrency(previewResult.pendingCommissionHalalas, { numeralSystem: shop?.numeral_system })})
+                  </span>
                 )}
               </div>
 
